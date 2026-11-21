@@ -1,0 +1,5 @@
+-- O schema foi aplicado diretamente no projeto Supabase Controle de Aquário.
+-- Consulte a migration/exportação SQL no painel Supabase para versionamento local.
+-- Tabelas: profiles, user_settings, aquarios, aquario_galeria, fauna,
+-- fauna_movimentacoes_log, itens, itens_historico_compras, itens_movimentacoes_log,
+-- faixas_ideais_parametros, parametros_agua, cronogramas_manutencao, custos_manutencao.

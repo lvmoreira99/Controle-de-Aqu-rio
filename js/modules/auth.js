@@ -1,0 +1,116 @@
+import { supabase } from "../supabaseClient.js";
+import { toast } from "../app.js";
+
+const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+
+export function renderAuth(onboarding = false, profile = {}, screen = "login") {
+  const app = document.querySelector("#app");
+  const isSignup = screen === "signup" && !onboarding;
+  const safeName = escapeHtml(profile.nome || "");
+  const safePhone = escapeHtml(profile.telefone || "");
+
+  app.innerHTML = `
+    <main class="auth-page">
+      <section class="auth-card">
+        <div class="auth-brand">
+          <span class="auth-logo"><i class="fa-solid fa-fish-fins"></i></span>
+          <span>Controle de <strong>Aquário</strong></span>
+        </div>
+        <div class="auth-intro">
+          <h1>${onboarding ? "Complete seu cadastro" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta")}</h1>
+          <p>${onboarding
+            ? "Só precisamos destas informações para liberar seu acesso."
+            : (isSignup ? "Cadastre-se para organizar e acompanhar seus aquários." : "Entre para continuar acompanhando seus aquários.")}</p>
+        </div>
+
+        ${onboarding ? `
+          <form id="authform" class="auth-form">
+            <div class="field"><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required minlength="2" value="${safeName}" placeholder="Como podemos chamar você?"></div>
+            <div class="field"><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" required placeholder="(21) 99999-9999" value="${safePhone}"></div>
+            <button class="btn primary auth-submit" type="submit">Salvar e continuar</button>
+          </form>
+        ` : isSignup ? `
+          <form id="authform" class="auth-form">
+            <div class="field"><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required minlength="2" placeholder="Seu nome"></div>
+            <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div>
+            <div class="field"><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" required placeholder="(21) 99999-9999"></div>
+            <div class="field"><label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo de 6 caracteres"></div>
+            <div class="field"><label for="confirmarSenha">Confirmar senha</label><input id="confirmarSenha" name="confirmarSenha" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite a senha novamente"></div>
+            <button class="btn primary auth-submit" type="submit">Criar minha conta</button>
+          </form>
+          <p class="auth-switch">Já tem uma conta? <button type="button" class="auth-link" id="show-login">Entrar</button></p>
+        ` : `
+          <form id="authform" class="auth-form">
+            <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div>
+            <div class="field"><label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required placeholder="Sua senha"></div>
+            <div class="auth-forgot"><button type="button" class="auth-link" id="forgot">Esqueceu sua senha?</button></div>
+            <button class="btn primary auth-submit" type="submit">Entrar</button>
+          </form>
+          <div class="auth-divider"><span>ou</span></div>
+          <button class="btn auth-google" id="google" type="button"><i class="fa-brands fa-google"></i> Continuar com Google</button>
+          <p class="auth-switch">Ainda não tem uma conta? <button type="button" class="auth-link" id="show-signup">Criar conta</button></p>
+        `}
+        ${onboarding ? `<p class="auth-footnote">Seu cadastro ficará completo após salvar estas informações.</p>` : ""}
+      </section>
+      <p class="auth-caption">Seu aquário organizado, cuidado a cuidado.</p>
+    </main>`;
+
+  const form = document.querySelector("#authform");
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    const data = Object.fromEntries(new FormData(form));
+    button.disabled = true;
+    button.textContent = onboarding ? "Salvando..." : (isSignup ? "Criando conta..." : "Entrando...");
+    try {
+      if (onboarding) {
+        const { data: { user } } = await supabase.auth.getUser();
+        const { error } = await supabase.from("profiles").update({ nome: data.nome.trim(), telefone: data.telefone.trim() }).eq("id", user.id);
+        if (error) throw error;
+        toast("Cadastro atualizado.");
+        location.hash = "aquarios";
+        location.reload();
+        return;
+      }
+      if (isSignup) {
+        if (data.senha !== data.confirmarSenha) throw new Error("As senhas não coincidem.");
+        const { data: result, error } = await supabase.auth.signUp({
+          email: data.email.trim(),
+          password: data.senha,
+          options: { data: { full_name: data.nome.trim(), phone: data.telefone.trim() } }
+        });
+        if (error) throw error;
+        if (result.session) {
+          toast("Conta criada com sucesso.");
+        } else {
+          toast("Cadastro enviado. Confirme seu e-mail para entrar.");
+          renderAuth(false, {}, "login");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: data.email.trim(), password: data.senha });
+        if (error) throw error;
+      }
+    } catch (error) {
+      toast(error.message || "Não foi possível concluir. Tente novamente.");
+      button.disabled = false;
+      button.textContent = onboarding ? "Salvar e continuar" : (isSignup ? "Criar minha conta" : "Entrar");
+    }
+  };
+
+  document.querySelector("#show-signup")?.addEventListener("click", () => renderAuth(false, {}, "signup"));
+  document.querySelector("#show-login")?.addEventListener("click", () => renderAuth(false, {}, "login"));
+  document.querySelector("#google")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+    if (error) { toast(error.message); button.disabled = false; }
+  });
+  document.querySelector("#forgot")?.addEventListener("click", async () => {
+    const email = document.querySelector('[name="email"]').value.trim();
+    if (!email) return toast("Informe seu e-mail para recuperar a senha.");
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.href });
+    toast(error ? error.message : "Enviamos as instruções de recuperação para seu e-mail.");
+  });
+}

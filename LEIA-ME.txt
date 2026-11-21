@@ -1,0 +1,24 @@
+CONTROLE DE AQUÁRIO
+Frontend HTML/CSS/JavaScript Vanilla + Supabase.
+
+COMO EXECUTAR
+1. Extraia o ZIP e abra a pasta controle-de-aquario no VS Code.
+2. Abra index.html com a extensão Live Server. Não abra por file://.
+3. O projeto Supabase e a chave publishable estão configurados em js/supabaseClient.js.
+4. Cadastros por e-mail podem exigir confirmação conforme a configuração Auth do projeto.
+5. Google OAuth depende de credenciais OAuth próprias em Supabase > Authentication > Providers > Google e URL de redirecionamento autorizada.
+6. Para instalar como PWA, publique a pasta em hospedagem HTTPS. Ícones PWA próprios ainda precisam ser adicionados ao manifest.
+
+AJUSTES DESTA VERSÃO
+- A tela inicial sem sessão agora é exclusivamente a tela de login.
+- Cadastro manual fica em uma tela separada, acessada por “Criar conta”.
+- Login mantém recuperação de senha e acesso com Google.
+- O cadastro e a edição de aquários apresentam apenas “Doce” e “Salgado”.
+- Para manter compatibilidade com o banco atual, “Salgado” é armazenado como categoria_agua='marinho'; o tipo interno é preenchido automaticamente.
+- Registros antigos com categoria_agua='salobro' também aparecem como “Salgado” na interface e não são alterados até serem salvos.
+
+BANCO DE DADOS
+O schema foi aplicado diretamente no projeto Supabase Controle de Aquário. O arquivo schema.sql desta pasta é uma nota de referência, não uma exportação integral de migrations. Não execute esse arquivo como script de criação. Para versionamento, exporte o schema/migrations diretamente pelo painel Supabase.
+
+OBSERVAÇÃO
+Esta entrega atualiza os arquivos existentes do frontend e preserva a configuração do projeto Supabase. Não executa migrações nem altera os dados existentes no banco.
