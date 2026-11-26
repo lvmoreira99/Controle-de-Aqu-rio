@@ -1,6 +1,6 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, setAquariumContext, state, toast } from "../app.js";
-import { aquariumOptions, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
 
 const categories = [
   { value: "anfibio", label: "Anfíbios" },
@@ -23,7 +23,7 @@ const statusLabels = { ativo: "Ativo", morto: "Morto", doado: "Doado", vendido: 
 export async function renderFauna() {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
-      <div><div class="eyebrow">VIDA NOS TANQUES</div><h1>Fauna</h1>
+      <div><div class="eyebrow">VIDA NOS TANQUES</div><h1>Fauna e Flora</h1>
       <p class="muted">Acompanhe lotes, entradas, transferências e baixas.</p></div>
       <button class="btn primary" id="fauna-add"><i class="fa-solid fa-plus"></i> Novo registro</button>
     </div>
@@ -126,6 +126,7 @@ export async function renderFauna() {
           <input id="fauna-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
           <small class="muted">${existing?.storage_path ? "Selecione outra foto para substituir a atual." : "JPG, PNG ou WEBP; até 5 MB."}</small>`;
         modalRoot.querySelector(".formgrid").append(imageField);
+        attachImagePreview(imageField.querySelector('input[type="file"]'));
       },
       onSave: async (values, record, modalRoot) => {
         const quantity = Number(values.quantidade);

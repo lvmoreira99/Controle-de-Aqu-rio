@@ -1,6 +1,6 @@
 import { supabase, BUCKET, deleteMedia, uploadMedia, signedMediaUrl } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
-import { aquariumOptions, brl, dateBR, esc, fetchRows, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, formModal, localDate } from "./shared.js";
 
 const parameterLabels = {
   temperatura: "Temperatura",
@@ -177,6 +177,7 @@ export async function renderAquarios() {
           <input id="aquarium-cover-file" type="file" accept="image/jpeg,image/png,image/webp">
           <small class="muted">${record.foto_capa_path ? "Selecione outra imagem para substituir a atual." : "JPG, PNG ou WEBP; até 5 MB."}</small>`;
         gridRoot.append(fileField);
+        attachImagePreview(fileField.querySelector('input[type="file"]'));
       },
       onSave: async (values, original, modalRoot) => {
         const data = { ...values };
@@ -265,6 +266,7 @@ export async function renderAquarios() {
         fileField.className = "field field-wide";
         fileField.innerHTML = `<label for="gallery-photo-file">Imagem</label><input id="gallery-photo-file" type="file" accept="image/jpeg,image/png,image/webp" required>`;
         modalRoot.querySelector(".formgrid").prepend(fileField);
+        attachImagePreview(fileField.querySelector('input[type="file"]'));
       },
       onSave: async (values, _record, modalRoot) => {
         const file = modalRoot.querySelector("#gallery-photo-file").files[0];

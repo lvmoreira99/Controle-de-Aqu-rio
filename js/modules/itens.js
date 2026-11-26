@@ -1,6 +1,7 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, setAquariumContext, state, toast } from "../app.js";
-import { aquariumOptions, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { openPatrimonio } from "./patrimonio.js";
 
 const categories = [
   { value: "equipamento", label: "Equipamento" },
@@ -9,6 +10,15 @@ const categories = [
   { value: "hardscape_decoracao", label: "Hardscape & decoração" },
   { value: "substrato_midia", label: "Substrato & mídias" },
   { value: "consumivel", label: "Consumível" }
+];
+const groups = [
+  { value: "equipamentos", label: "Equipamentos", icon: "fa-plug", categories: ["Filtragem e tratamento", "Circulação e oxigenação", "Controle térmico", "Iluminação", "Automação", "Sistemas de CO₂"] },
+  { value: "hardscape_substratos", label: "Hardscape e substratos", icon: "fa-mountain", categories: ["Substratos inertes", "Substratos tamponadores", "Substratos férteis", "Complementos de substrato", "Troncos e raízes", "Rochas naturais", "Elementos naturais complementares", "Decoração artificial"] },
+  { value: "midias_filtrantes", label: "Mídias filtrantes", icon: "fa-filter", categories: ["Mecânicas", "Biológicas", "Químicas"] },
+  { value: "testes_medicao", label: "Testes e medição", icon: "fa-vial", categories: ["Testes básicos", "Testes para plantados", "Testes marinhos", "Instrumentos"] },
+  { value: "quimicos_suplementos", label: "Químicos e suplementos", icon: "fa-flask", categories: ["Tratamento de água", "Biologia", "Sais e tamponadores", "Fertilizantes para plantados", "Suplementos marinhos", "Farmácia e quarentena"] },
+  { value: "alimentacao", label: "Alimentação", icon: "fa-fish", categories: ["Rações secas", "Alimentação de corais", "Alimentos vivos", "Alimentos congelados"] },
+  { value: "ferramentas_manutencao", label: "Ferramentas e manutenção", icon: "fa-screwdriver-wrench", categories: ["Limpeza", "Troca parcial de água", "Manuseio e poda", "Fixação e montagem"] }
 ];
 const statuses = [
   { value: "em_uso", label: "Em uso" },
@@ -21,15 +31,24 @@ export async function renderItens() {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">EQUIPAMENTOS E INSUMOS</div><h1>Itens & Estoque</h1>
-      <p class="muted">Controle itens fixos, consumíveis, compras e reposições.</p></div>
+      <p class="muted">Organize equipamentos, materiais e consumíveis por grupo.</p></div>
       <button class="btn primary" id="item-add"><i class="fa-solid fa-plus"></i> Novo item</button>
     </div>
-    <div class="toolbar"><input class="search" id="item-search" type="search" placeholder="Buscar itens...">
+    <section class="kpi-grid" id="item-kpis"></section>
+    <div class="toolbar"><input class="search" id="item-search" type="search" placeholder="Buscar nome, marca, modelo ou código...">
       <select class="search" id="item-aquarium"><option value="">Todos os aquários</option></select>
-      <select class="search" id="item-category"><option value="">Todas as categorias</option>
-        ${categories.map(item => `<option value="${item.value}">${item.label}</option>`).join("")}</select></div>
-    <section class="card tablewrap"><table><thead><tr><th>Item</th><th>Categoria</th><th>Aquário</th><th>Qtd.</th><th>Potência</th><th>Custo</th><th>Status</th><th>Ações</th></tr></thead>
-      <tbody id="item-rows"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody></table></section>`;
+      <select class="search" id="item-group" aria-label="Filtrar por grupo"><option value="">Todos os grupos</option>
+        ${groups.map(group => `<option value="${group.value}">${group.label}</option>`).join("")}
+        <option value="__unclassified">Sem grupo</option></select>
+      <select class="search" id="item-category" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
+      <select class="search" id="item-subcategory" aria-label="Filtrar por subcategoria"><option value="">Todas as subcategorias</option></select>
+      <select class="search" id="item-control" aria-label="Filtrar por controle"><option value="">Todos os controles</option><option value="fixo">Reutilizável</option><option value="consumivel">Consumível</option></select>
+      <select class="search" id="item-status" aria-label="Filtrar por status"><option value="">Todos os status</option>${statuses.map(status => `<option value="${status.value}">${status.label}</option>`).join("")}</select>
+      <select class="search" id="item-sort" aria-label="Ordenar itens"><option value="recent">Mais recentes</option><option value="name">Nome</option><option value="quantity">Quantidade</option><option value="cost">Custo</option></select>
+      <button class="btn" type="button" id="item-view-toggle">Ver em grade</button></div>
+    <div class="inventory-results"><section class="card tablewrap" id="item-list"><table><thead><tr><th>Item</th><th>Categoria</th><th>Aquário</th><th>Qtd.</th><th>Potência</th><th>Custo</th><th>Status</th><th>Ações</th></tr></thead>
+      <tbody id="item-rows"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody></table></section>
+      <section id="item-grid" class="inventory-grid" hidden></section></div>`;
   const [aquariums, itemsResult] = await Promise.all([
     aquariumOptions(),
     supabase.from("itens").select("*").order("created_at", { ascending: false })
@@ -41,43 +60,94 @@ export async function renderItens() {
     `<option value="${esc(aquarium.id)}">${esc(aquarium.nome)}</option>`).join("")}`;
   aquariumFilter.value = aquariums.some(aquarium => aquarium.id === state.aquarioId) ? state.aquarioId : "";
   let items = itemsResult.data || [];
+  let gridView = false;
+  const categoryLabel = item => item.categoria_item || categories.find(option => option.value === item.categoria)?.label || item.categoria;
 
   const draw = async () => {
     const query = root.querySelector("#item-search").value.trim().toLocaleLowerCase("pt-BR");
-    const category = root.querySelector("#item-category").value;
+    const categoryFilter = root.querySelector("#item-category");
+    const selectedCategory = categoryFilter.value;
+    const group = root.querySelector("#item-group").value;
     const aquariumId = aquariumFilter.value;
+    const categoryNames = [...new Set(items.filter(item => !group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group))
+      .map(categoryLabel).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    categoryFilter.innerHTML = `<option value="">Todas as categorias</option>${categoryNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
+    categoryFilter.value = categoryNames.includes(selectedCategory) ? selectedCategory : "";
+    const category = categoryFilter.value;
+    const subcategoryFilter = root.querySelector("#item-subcategory");
+    const selectedSubcategory = subcategoryFilter.value;
+    const subcategories = [...new Set(items.filter(item =>
+      (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
+      (!category || categoryLabel(item) === category)).map(item => item.subcategoria_item).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
+    subcategoryFilter.innerHTML = `<option value="">Todas as subcategorias</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
+    subcategoryFilter.value = subcategories.includes(selectedSubcategory) ? selectedSubcategory : "";
+    const subcategory = subcategoryFilter.value;
+    const control = root.querySelector("#item-control").value;
+    const status = root.querySelector("#item-status").value;
     const visible = items.filter(item => (!aquariumId || item.aquario_id === aquariumId) &&
-      (!category || item.categoria === category) && (!query ||
-      `${item.nome} ${item.categoria} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
+      (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
+      (!category || categoryLabel(item) === category) && (!subcategory || item.subcategoria_item === subcategory) &&
+      (!control || item.natureza_estoque === control) && (!status || item.status === status) && (!query ||
+      `${item.nome} ${item.categoria} ${item.categoria_item || ""} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.sku || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
+    const sort = root.querySelector("#item-sort").value;
+    if (sort === "name") visible.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    if (sort === "quantity") visible.sort((a, b) => Number(a.quantidade_atual) - Number(b.quantidade_atual));
+    if (sort === "cost") visible.sort((a, b) => Number(a.custo_aquisicao) - Number(b.custo_aquisicao));
+    const contextItems = items.filter(item => !aquariumId || item.aquario_id === aquariumId);
+    root.querySelector("#item-kpis").innerHTML = [
+      ["Itens cadastrados", contextItems.length],
+      ["Equipamentos", contextItems.filter(item => item.grupo_item === "equipamentos" || (!item.grupo_item && item.categoria === "equipamento")).length],
+      ["Estoque baixo", contextItems.filter(item => item.natureza_estoque === "consumivel" && item.status !== "descartado" && Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta)).length]
+    ].map(([label, count]) => `<div class="card kpi"><span>${label}</span><strong>${count}</strong></div>`).join("");
     const tbody = root.querySelector("#item-rows");
+    const cards = root.querySelector("#item-grid");
+    root.querySelector("#item-list").hidden = gridView;
+    cards.hidden = !gridView;
     if (!visible.length) {
       tbody.innerHTML = `<tr><td colspan="8" class="empty">Nenhum item encontrado.</td></tr>`;
+      cards.innerHTML = `<p class="empty">Nenhum item encontrado.</p>`;
       return;
     }
+    const actions = item => `<div class="row-actions">
+      <button class="btn" data-edit="${esc(item.id)}">Editar</button>
+      ${item.natureza_estoque === "consumivel" ? `<button class="btn" data-use="${esc(item.id)}">− Dar baixa</button><button class="btn" data-replenish="${esc(item.id)}">+ Repor</button>` : ""}
+      <button class="btn" data-assets="${esc(item.id)}">Unidades</button>
+      <button class="btn" data-history="${esc(item.id)}">Histórico</button>
+      <button class="btn danger" data-delete="${esc(item.id)}">Excluir</button></div>`;
     tbody.innerHTML = visible.map(item => `<tr>
       <td><div class="fauna-name">${item.storage_path ? `<img data-item-photo="${esc(item.id)}" alt="" loading="lazy">` : ""}
         <span>${esc(item.nome)}${item.natureza_estoque === "consumivel" && Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta) ? `<small class="low-stock">Estoque baixo</small>` : ""}</span></div></td>
-      <td>${esc(categories.find(option => option.value === item.categoria)?.label || item.categoria)}</td>
+      <td>${esc(groups.find(option => option.value === item.grupo_item)?.label || item.grupo_item || "Sem grupo")}
+        <small class="item-category-detail">${esc(categoryLabel(item))}</small></td>
       <td>${esc(aquariumById.get(item.aquario_id)?.nome || "—")}</td>
       <td>${Number(item.quantidade_atual)} ${esc(item.unidade_medida || "un")}</td>
       <td>${Number(item.potencia_watts || 0)} W · ${Number(item.horas_uso_dia || 0)} h/dia</td>
       <td>${brl(item.custo_aquisicao)}</td><td><span class="badge">${esc(statuses.find(option => option.value === item.status)?.label || item.status)}</span></td>
-      <td><div class="row-actions">
-        <button class="btn" data-edit="${esc(item.id)}">Editar</button>
-        ${item.natureza_estoque === "consumivel" ? `<button class="btn" data-use="${esc(item.id)}">− Dar baixa</button><button class="btn" data-replenish="${esc(item.id)}">+ Repor</button><button class="btn" data-history="${esc(item.id)}">Histórico</button>` : ""}
-        <button class="btn danger" data-delete="${esc(item.id)}">Excluir</button>
-      </div></td></tr>`).join("");
+      <td>${actions(item)}</td></tr>`).join("");
+    cards.innerHTML = visible.map(item => `<article class="card section-card">
+      <div class="fauna-name">${item.storage_path ? `<img data-item-photo="${esc(item.id)}" alt="" loading="lazy">` : ""}
+        <strong>${esc(item.nome)}</strong></div>
+      <p class="muted">${esc(groups.find(group => group.value === item.grupo_item)?.label || "Sem grupo")} · ${esc(categoryLabel(item))}</p>
+      <p>${esc(item.quantidade_atual)} ${esc(item.unidade_medida || "un")} · ${esc(statuses.find(status => status.value === item.status)?.label || item.status)}</p>
+      <p class="muted">${esc(aquariumById.get(item.aquario_id)?.nome || "Sem aquário")} · ${brl(item.custo_aquisicao)}</p>
+      ${actions(item)}</article>`).join("");
     await Promise.all(visible.filter(item => item.storage_path).map(async item => {
-      const image = tbody.querySelector(`[data-item-photo="${CSS.escape(item.id)}"]`);
-      image.src = await signedMediaUrl(item.storage_path);
+      const url = await signedMediaUrl(item.storage_path);
+      root.querySelectorAll(`[data-item-photo="${CSS.escape(item.id)}"]`).forEach(image => { image.src = url; });
     }));
   };
 
   const fields = [
     { name: "nome", label: "Nome", required: true },
-    { name: "categoria", label: "Categoria", type: "select", required: true, options: categories },
-    { name: "natureza_estoque", label: "Natureza", type: "select", required: true, value: "fixo", options: [
-      { value: "fixo", label: "Item fixo" }, { value: "consumivel", label: "Consumível" }
+    { name: "grupo_item", label: "Grupo", type: "select", placeholder: "Selecione um grupo", options: groups },
+    { name: "categoria_item", label: "Categoria", placeholder: "Escolha ou digite uma categoria" },
+    { name: "subcategoria_item", label: "Subcategoria" },
+    { name: "marca", label: "Marca" },
+    { name: "modelo", label: "Modelo" },
+    { name: "sku", label: "Código / SKU" },
+    { name: "natureza_estoque", label: "Controle atual", type: "select", required: true, placeholder: "Selecione o controle", options: [
+      { value: "fixo", label: "Item reutilizável / equipamento" }, { value: "consumivel", label: "Consumível / estoque" }
     ] },
     { name: "aquario_id", label: "Aquário (opcional)", type: "search-select", placeholder: "Pesquise um aquário", options:
       aquariums.map(aquarium => ({ value: aquarium.id, label: aquarium.nome })) },
@@ -97,12 +167,28 @@ export async function renderItens() {
     { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
   ];
 
-  const openForm = async existing => {
+  const openForm = async (existing, selectedGroup = "") => {
     await formModal({
       title: existing ? "Editar item" : "Novo item",
       fields,
-      record: existing || {},
+      record: existing || { grupo_item: selectedGroup },
       onOpen: modalRoot => {
+        const groupInput = modalRoot.querySelector('[name="grupo_item"]');
+        const categoryInput = modalRoot.querySelector('[name="categoria_item"]');
+        if (!existing) groupInput.required = true;
+        const categoryList = document.createElement("datalist");
+        categoryList.id = `${categoryInput.id}-suggestions`;
+        categoryInput.setAttribute("list", categoryList.id);
+        categoryInput.after(categoryList);
+        const updateCategories = () => {
+          const group = groups.find(option => option.value === groupInput.value);
+          const suggestions = [...new Set([...(group?.categories || []), ...items
+            .filter(item => item.grupo_item === groupInput.value)
+            .map(item => item.categoria_item).filter(Boolean)])];
+          categoryList.innerHTML = suggestions.map(label => `<option value="${esc(label)}"></option>`).join("");
+        };
+        groupInput.addEventListener("change", updateCategories);
+        updateCategories();
         const dimensionNames = ["comprimento_cm", "largura_cm", "altura_cm"];
         const dimensionFields = dimensionNames.map(name => modalRoot.querySelector(`[name="${name}"]`).closest(".field"));
         const dimensionGroup = document.createElement("div");
@@ -116,10 +202,11 @@ export async function renderItens() {
           <input id="item-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
           <small class="muted">${existing?.storage_path ? "Selecione outra foto para substituir a atual." : "JPG, PNG ou WEBP; até 5 MB."}</small>`;
         modalRoot.querySelector(".formgrid").append(fileField);
+        attachImagePreview(fileField.querySelector('input[type="file"]'));
 
         const toggle = () => {
           const consumable = modalRoot.querySelector('[name="natureza_estoque"]').value === "consumivel";
-          ["quantidade_atual", "unidade_medida", "quantidade_minima_alerta"].forEach(name => {
+          ["quantidade_minima_alerta"].forEach(name => {
             modalRoot.querySelector(`[name="${name}"]`).closest(".field").hidden = !consumable;
           });
           const hasDimensions = modalRoot.querySelector('[name="tem_dimensao"]').checked;
@@ -131,11 +218,102 @@ export async function renderItens() {
         modalRoot.querySelector('[name="natureza_estoque"]').onchange = toggle;
         modalRoot.querySelector('[name="tem_dimensao"]').onchange = toggle;
         toggle();
+
+        const form = modalRoot.querySelector("form");
+        const grid = form.querySelector(".formgrid");
+        const steps = [
+          { title: "Identificação", names: ["nome", "grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku", "observacoes"] },
+          { title: "Características técnicas", names: ["tem_dimensao", "dimensoes", "especificacao_tecnica", "potencia_watts", "horas_uso_dia"] },
+          { title: "Controle e gestão", names: ["natureza_estoque", "aquario_id", "quantidade_atual", "unidade_medida", "quantidade_minima_alerta", "status"] },
+          { title: "Aquisição", names: ["custo_aquisicao", "local_compra_vendedor"] }
+        ];
+        const panels = steps.map((step, index) => {
+          const panel = document.createElement("section");
+          panel.className = "item-form-step";
+          panel.hidden = index !== 0;
+          const heading = document.createElement("h3");
+          heading.textContent = `${index + 1}. ${step.title}`;
+          const stepGrid = document.createElement("div");
+          stepGrid.className = "formgrid";
+          step.names.forEach(name => {
+            const field = name === "dimensoes"
+              ? dimensionGroup
+              : grid.querySelector(`[name="${name}"]`).closest(".field");
+            stepGrid.append(field);
+          });
+          if (index === 0) stepGrid.append(fileField);
+          panel.append(heading, stepGrid);
+          grid.before(panel);
+          return panel;
+        });
+        grid.remove();
+        const actions = form.querySelector(".form-actions");
+        const save = actions.querySelector('[type="submit"]');
+        const back = document.createElement("button");
+        back.type = "button";
+        back.className = "btn";
+        back.textContent = "Voltar";
+        const next = document.createElement("button");
+        next.type = "button";
+        next.className = "btn primary";
+        next.textContent = "Próximo";
+        actions.insertBefore(back, save);
+        actions.insertBefore(next, save);
+        let currentStep = 0;
+        const showStep = index => {
+          currentStep = index;
+          panels.forEach((panel, i) => { panel.hidden = i !== index; });
+          back.hidden = index === 0;
+          next.hidden = index === panels.length - 1;
+          save.hidden = index !== panels.length - 1;
+        };
+        const validateStep = index => {
+          const invalid = [...panels[index].querySelectorAll("input, select, textarea")]
+            .find(control => !control.closest("[hidden]") && !control.checkValidity());
+          if (!invalid) return true;
+          showStep(index);
+          invalid.reportValidity();
+          return false;
+        };
+        const advance = () => {
+          if (validateStep(currentStep)) showStep(currentStep + 1);
+        };
+        form.noValidate = true;
+        back.onclick = () => showStep(currentStep - 1);
+        next.onclick = advance;
+        form.addEventListener("submit", event => {
+          if (currentStep !== panels.length - 1) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            advance();
+            return;
+          }
+          for (let index = 0; index < panels.length; index++) {
+            showStep(index);
+            if (!validateStep(index)) {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              return;
+            }
+          }
+          showStep(panels.length - 1);
+        }, true);
+        showStep(0);
       },
       onSave: async (values, record, modalRoot) => {
         const hasDimensions = values.tem_dimensao === true;
+        ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku"].forEach(name => {
+          values[name] = values[name]?.trim() || null;
+        });
+        const legacyCategory = record.categoria || (
+          values.grupo_item === "equipamentos" ? "equipamento" :
+          values.grupo_item === "hardscape_substratos" ? "hardscape_decoracao" :
+          values.grupo_item === "midias_filtrantes" ? "substrato_midia" :
+          values.natureza_estoque === "consumivel" ? "consumivel" : "equipamento"
+        );
         const data = {
           ...values,
+          categoria: legacyCategory,
           comprimento_cm: hasDimensions ? values.comprimento_cm : null,
           largura_cm: hasDimensions ? values.largura_cm : null,
           altura_cm: hasDimensions ? values.altura_cm : null,
@@ -150,12 +328,24 @@ export async function renderItens() {
           data.foto_url = "";
           data.storage_path = uploaded.path;
         }
+        const quantityChanged = record.id && Number(data.quantidade_atual) !== Number(record.quantidade_atual);
+        const unitChanged = record.id && data.unidade_medida !== record.unidade_medida;
+        if (record.id && !quantityChanged) delete data.quantidade_atual;
+        if (record.id && !unitChanged) delete data.unidade_medida;
         const result = record.id
-          ? await supabase.from("itens").update(data).eq("id", record.id)
+          ? quantityChanged || unitChanged
+            ? await supabase.from("itens").update(data).eq("id", record.id)
+              .eq("quantidade_atual", record.quantidade_atual)
+              .eq("unidade_medida", record.unidade_medida).select("id").maybeSingle()
+            : await supabase.from("itens").update(data).eq("id", record.id)
           : await supabase.from("itens").insert(data);
         if (result.error) {
           if (uploadedPath) await deleteMedia(uploadedPath);
           throw result.error;
+        }
+        if ((quantityChanged || unitChanged) && !result.data) {
+          if (uploadedPath) await deleteMedia(uploadedPath);
+          throw new Error("O saldo ou a unidade foi alterado, ou o item não está mais disponível. Atualize a tela e tente novamente.");
         }
         if (uploadedPath && record.storage_path) await deleteMedia(record.storage_path);
         modalRoot.remove();
@@ -165,16 +355,29 @@ export async function renderItens() {
     });
   };
 
+  const chooseGroup = () => {
+    const container = modal("Escolha o grupo do item", `<p class="muted">Selecione o grupo que melhor descreve o item.</p>
+      <div class="item-group-choices">${groups.map(group => `<button class="btn" type="button" data-item-group="${group.value}"><i class="fa-solid fa-fw ${group.icon}" aria-hidden="true"></i> <span>${group.label}</span></button>`).join("")}</div>`);
+    container.querySelectorAll("[data-item-group]").forEach(button => {
+      button.onclick = () => {
+        const group = button.dataset.itemGroup;
+        container.remove();
+        void run(() => openForm(null, group)).catch(() => {});
+      };
+    });
+  };
+
   const openUse = async item => {
     await formModal({
       title: `Dar baixa — ${item.nome}`,
       fields: [{ name: "quantidade", label: `Quantidade usada (atual: ${item.quantidade_atual} ${item.unidade_medida})`, type: "number", min: 0.01, step: "0.01", required: true }],
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { error } = await supabase.rpc("dar_baixa_consumivel", {
           p_item_id: item.id,
           p_quantidade_usada: Number(values.quantidade)
         });
         if (error) throw error;
+        modalRoot.remove();
         toast("Estoque atualizado.");
         await reload();
       }
@@ -191,7 +394,7 @@ export async function renderItens() {
         { name: "vendedor", label: "Vendedor / local de compra" },
         { name: "observacoes", label: "Observações", type: "textarea", rows: 2, fullWidth: true }
       ],
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { error } = await supabase.rpc("registrar_reposicao_item", {
           p_item_id: item.id,
           p_quantidade_comprada: Number(values.quantidade),
@@ -201,6 +404,7 @@ export async function renderItens() {
           p_observacoes: values.observacoes
         });
         if (error) throw error;
+        modalRoot.remove();
         toast("Reposição registrada.");
         await reload();
       }
@@ -208,17 +412,33 @@ export async function renderItens() {
   };
 
   const openHistory = async item => {
-    const { data, error } = await supabase.from("itens_historico_compras")
-      .select("*").eq("item_id", item.id).order("data_compra", { ascending: false });
-    if (error) throw error;
-    modal(`Compras — ${item.nome}`, `<div class="tablewrap"><table><thead><tr><th>Data</th><th>Quantidade</th><th>Valor pago</th><th>Vendedor</th><th>Observações</th></tr></thead><tbody>
-      ${(data || []).map(row => `<tr><td>${dateBR(row.data_compra)}</td><td>${row.quantidade_comprada}</td><td>${brl(row.valor_pago)}</td><td>${esc(row.local_compra_vendedor || "—")}</td><td>${esc(row.observacoes || "—")}</td></tr>`).join("")}
-      ${data?.length ? "" : `<tr><td colspan="5" class="empty">Ainda não há compras registradas.</td></tr>`}
-    </tbody></table></div>`);
+    const [movements, purchases] = await Promise.all([
+      supabase.from("itens_estoque_movimentos").select("*").eq("item_id", item.id).order("registrado_em", { ascending: false }),
+      supabase.from("itens_historico_compras").select("*").eq("item_id", item.id).order("data_compra", { ascending: false })
+    ]);
+    if (movements.error) throw movements.error;
+    if (purchases.error) throw purchases.error;
+    const labels = {
+      saldo_inicial: "Saldo inicial", entrada: "Entrada", consumo: "Consumo",
+      ajuste_positivo: "Ajuste positivo", ajuste_negativo: "Ajuste negativo"
+    };
+    const timestamp = value => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+    modal(`Histórico — ${item.nome}`, `<h3>Movimentações de saldo</h3>
+      <p class="muted">O histórico começa na instalação deste recurso; movimentações anteriores não podem ser reconstruídas.</p>
+      <div class="tablewrap"><table><thead><tr><th>Data e hora</th><th>Tipo</th><th>Quantidade</th><th>Saldo anterior</th><th>Saldo posterior</th><th>Detalhes</th></tr></thead><tbody>
+      ${(movements.data || []).map(row => `<tr><td>${esc(timestamp(row.registrado_em))}</td><td>${esc(labels[row.tipo] || row.tipo)}</td>
+        <td>${esc(row.quantidade)} ${esc(row.unidade)}</td><td>${esc(row.saldo_anterior)}</td><td>${esc(row.saldo_posterior)}</td>
+        <td>${esc([row.custo != null ? brl(row.custo) : "", row.fornecedor || "", row.observacoes || ""].filter(Boolean).join(" · ") || "—")}</td></tr>`).join("")}
+      ${movements.data?.length ? "" : `<tr><td colspan="6" class="empty">Ainda não há movimentações registradas.</td></tr>`}
+      </tbody></table></div>
+      <h3>Compras registradas</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Quantidade</th><th>Valor pago</th><th>Vendedor</th><th>Observações</th></tr></thead><tbody>
+      ${(purchases.data || []).map(row => `<tr><td>${dateBR(row.data_compra)}</td><td>${esc(row.quantidade_comprada)}</td><td>${brl(row.valor_pago)}</td><td>${esc(row.local_compra_vendedor || "—")}</td><td>${esc(row.observacoes || "—")}</td></tr>`).join("")}
+      ${purchases.data?.length ? "" : `<tr><td colspan="5" class="empty">Ainda não há compras registradas.</td></tr>`}
+      </tbody></table></div>`);
   };
 
   const deleteItem = async item => {
-    if (!confirm(`Excluir ${item.nome} e seu histórico de compras?`)) return;
+    if (!confirm(`Excluir ${item.nome} e seu histórico de compras? Movimentações e unidades patrimoniais permanecerão apenas no backup.`)) return;
     await run(async () => {
       const { error } = await supabase.from("itens").delete().eq("id", item.id);
       if (error) throw error;
@@ -235,17 +455,27 @@ export async function renderItens() {
     await draw();
   };
 
-  root.querySelector("#item-add").onclick = () => run(() => openForm());
+  root.querySelector("#item-add").onclick = chooseGroup;
   root.querySelector("#item-search").oninput = () => draw();
   root.querySelector("#item-category").onchange = () => draw();
+  root.querySelector("#item-group").onchange = () => draw();
+  ["item-subcategory", "item-control", "item-status", "item-sort"].forEach(id => {
+    root.querySelector(`#${id}`).onchange = () => draw();
+  });
+  root.querySelector("#item-view-toggle").onclick = event => {
+    gridView = !gridView;
+    event.currentTarget.textContent = gridView ? "Ver em lista" : "Ver em grade";
+    draw();
+  };
   aquariumFilter.onchange = () => {
     setAquariumContext(aquariumFilter.value);
     draw();
   };
-  root.querySelector("#item-rows").addEventListener("click", event => {
-    const button = event.target.closest("[data-edit],[data-use],[data-replenish],[data-history],[data-delete]");
+  root.querySelector(".inventory-results").addEventListener("click", event => {
+    const button = event.target.closest("[data-edit],[data-use],[data-replenish],[data-history],[data-delete],[data-assets]");
     if (!button) return;
-    const item = items.find(row => row.id === (button.dataset.edit || button.dataset.use || button.dataset.replenish || button.dataset.history || button.dataset.delete));
+    const item = items.find(row => row.id === (button.dataset.edit || button.dataset.use || button.dataset.replenish || button.dataset.history || button.dataset.delete || button.dataset.assets));
+    if (button.dataset.assets) void run(() => openPatrimonio(item, aquariums)).catch(() => {});
     if (button.dataset.edit) run(() => openForm(item));
     if (button.dataset.use) run(() => openUse(item));
     if (button.dataset.replenish) run(() => openReplenish(item));

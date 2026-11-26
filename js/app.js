@@ -10,7 +10,7 @@ import { initializeNotificationBell } from "./modules/notificacoes.js";
 
 const tabs = [
   ["aquarios", "Aquários", "fa-solid fa-fish"],
-  ["fauna", "Fauna", "fa-solid fa-water"],
+  ["fauna", "Fauna e Flora", "fa-solid fa-water"],
   ["itens", "Itens & Estoque", "fa-solid fa-boxes-stacked"],
   ["parametros", "Parâmetros", "fa-solid fa-flask"],
   ["financeiro", "Financeiro & Rotinas", "fa-solid fa-chart-line"],

@@ -100,6 +100,17 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .photo-card{overflow:hidden;border:1px solid var(--line);border-radius:13px}
 .photo-preview{display:block;padding:0;border:0;background:#081723;width:100%;height:190px}
 .photo-preview img{width:100%;height:100%;object-fit:cover}
+.image-upload-preview{display:grid;justify-items:start;gap:8px;margin-top:8px}
+.image-upload-preview[hidden]{display:none}
+.image-upload-preview img{display:block;max-width:100%;max-height:220px;border-radius:12px;object-fit:contain}
+.item-group-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.item-group-choices .btn{text-align:left}
+.item-category-detail{display:block;color:var(--muted);margin-top:4px}
+.field[hidden],.dimension-grid[hidden]{display:none}
+.item-form-step[hidden],.form-actions button[hidden]{display:none}
+.item-form-step h3{margin:0 0 16px}
+.inventory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.inventory-grid[hidden],#item-list[hidden]{display:none}
 .photo-card>div{padding:12px}
 .photo-card p{color:var(--muted)}
 .dangerzone{border-color:#713443}

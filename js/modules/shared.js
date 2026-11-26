@@ -23,6 +23,67 @@ export const brl = value => new Intl.NumberFormat("pt-BR", {
   currency: "BRL"
 }).format(Number(value || 0));
 
+export function attachImagePreview(input) {
+  const preview = document.createElement("div");
+  preview.className = "image-upload-preview";
+  preview.hidden = true;
+  const image = document.createElement("img");
+  image.alt = "Prévia da imagem selecionada";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn";
+  remove.textContent = "Remover seleção";
+  preview.append(image, remove);
+  input.after(preview);
+
+  let version = 0;
+  const clear = () => {
+    version++;
+    image.removeAttribute("src");
+    preview.hidden = true;
+    input.setCustomValidity("");
+  };
+  remove.addEventListener("click", () => {
+    input.value = "";
+    clear();
+  });
+  input.addEventListener("change", () => {
+    clear();
+    const file = input.files[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      input.setCustomValidity("Selecione uma imagem JPG, PNG ou WEBP de até 5 MB.");
+      input.reportValidity();
+      return;
+    }
+    input.setCustomValidity("Aguarde a prévia da imagem.");
+    const currentVersion = version;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (currentVersion !== version || !input.isConnected) return;
+      const candidate = new Image();
+      candidate.onload = () => {
+        if (currentVersion !== version || !input.isConnected) return;
+        image.src = candidate.src;
+        preview.hidden = false;
+        input.setCustomValidity("");
+      };
+      candidate.onerror = () => {
+        if (currentVersion !== version || !input.isConnected) return;
+        input.setCustomValidity("Não foi possível exibir a imagem selecionada.");
+        input.reportValidity();
+      };
+      candidate.src = reader.result;
+    };
+    reader.onerror = () => {
+      if (currentVersion !== version || !input.isConnected) return;
+      input.setCustomValidity("Não foi possível ler a imagem selecionada.");
+      input.reportValidity();
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function aquariumOptions() {
   const { data, error } = await supabase
     .from("aquarios")
