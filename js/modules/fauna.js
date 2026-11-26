@@ -176,13 +176,14 @@ export async function renderFauna() {
           options.map(aquarium => ({ value: aquarium.id, label: aquarium.nome })) },
         { name: "quantidade", label: "Quantidade a transferir", type: "number", min: 1, max: row.quantidade, step: 1, required: true, value: row.quantidade }
       ],
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { error } = await supabase.rpc("transferir_fauna_tanque", {
           p_fauna_id: row.id,
           p_aquario_destino_id: values.aquario_id,
           p_quantidade_transferir: Number(values.quantidade)
         });
         if (error) throw error;
+        modalRoot.remove();
         toast("Fauna transferida.");
         await reload();
       }
@@ -200,7 +201,7 @@ export async function renderFauna() {
         { name: "data_saida", label: "Data da saída", type: "date", required: true, value: localDate() },
         { name: "motivo_saida", label: "Observação", type: "textarea", rows: 3, fullWidth: true }
       ],
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { error } = await supabase.rpc("registrar_baixa_fauna", {
           p_fauna_id: row.id,
           p_quantidade_baixa: Number(values.quantidade),
@@ -209,6 +210,7 @@ export async function renderFauna() {
           p_motivo: values.motivo_saida
         });
         if (error) throw error;
+        modalRoot.remove();
         toast("Baixa registrada.");
         await reload();
       }

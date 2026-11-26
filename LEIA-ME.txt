@@ -10,6 +10,7 @@ EXECUÇÃO
 SUPABASE
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
 - Configure os provedores de e-mail/senha e Google OAuth no projeto Supabase, incluindo as URLs de redirecionamento da hospedagem.
+- A recuperação de senha envia um link para o endereço da aplicação; depois de abrir o link, o usuário define e confirma uma nova senha. O endereço da aplicação precisa estar autorizado nas configurações de redirecionamento do Supabase.
 - O Storage aquamanager-media é privado. Imagens são enviadas sob a pasta do usuário e exibidas por URLs assinadas.
 - O banco já existia antes do versionamento de migrations. schema.sql é um snapshot gerado dos catálogos do banco existente, sem registros pessoais, arquivos ou configurações de Auth. Ele inclui tabelas, constraints, funções, triggers, índices, permissões, RLS, bucket e job de ciclagem.
 - O snapshot é destinado a um projeto Supabase vazio e já incorpora as migrations existentes; não o execute no banco atual nem reaplique essas migrations após instalá-lo. Sua instalação em um projeto vazio ainda não foi testada.
@@ -31,7 +32,7 @@ MIGRATION E CICLAGEM
 - Ao excluir um aquário, a interface permite escolher exclusão direta ou transferência de fauna e itens para outro aquário. Parâmetros/faixas e demais dados ligados à origem não são migrados.
 
 NOTIFICAÇÕES NO APLICATIVO
-O sininho apresenta alertas de parâmetros, estoque, manutenção, calibração e garantia vencidas ou com vencimento no dia, e o histórico de ciclagem.
+O sininho apresenta alertas de parâmetros, estoque e manutenção e o histórico de ciclagem.
 Enquanto o aplicativo estiver aberto, o sininho é atualizado a cada minuto e novos avisos
 persistentes aparecem também em uma mensagem temporária. A conclusão de ciclagem é
 registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
@@ -50,4 +51,6 @@ VALIDAÇÕES E DADOS
 - Valores monetários usam BRL; datas são exibidas em pt-BR.
 - Os relatórios JSON/CSV leem apenas tabelas autorizadas pela RLS. Os CSVs são separados por tabela, usam “;” e BOM UTF-8.
 - A ficha técnica abre uma página própria para impressão/Salvar como PDF.
+- Os cards de aquário e o financeiro consideram, para a estimativa elétrica, itens fixos em uso. O filtro financeiro de aquário inclui o valor do próprio aquário, e as despesas mensais não incluem lançamentos de meses futuros.
+- Os testes isolados de interface e regressão podem ser executados com Node.js: node --experimental-vm-modules --test tests\regressoes.test.mjs. Eles usam serviços e elementos simulados; não substituem testes reais no navegador ou no Supabase.
 - Consulte Prompt-inicial.txt para a especificação funcional original.

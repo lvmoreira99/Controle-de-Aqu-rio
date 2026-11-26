@@ -10,16 +10,15 @@ let currentUserId;
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
 async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult] = await Promise.all([
+  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, notificationsResult] = await Promise.all([
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
     supabase.from("itens").select("id,nome,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
     supabase.from("cronogramas_manutencao").select("id,titulo,aquario_id,proxima_execucao").eq("ativo", true).lte("proxima_execucao", localDate()),
-    supabase.from("itens_unidades").select("id,identificacao,status,proxima_manutencao,proxima_calibracao,garantia_ate,instrumento"),
     supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50)
   ]);
-  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult]) {
+  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, notificationsResult]) {
     if (result.error) throw result.error;
   }
 
@@ -73,23 +72,6 @@ async function loadNotificationData() {
       message: `${labelAquarium(aquariumById.get(routine.aquario_id))} · ${dateBR(routine.proxima_execucao)}`,
       href: "#financeiro"
     });
-  }
-
-  for (const unit of unitsResult.data || []) {
-    if (unit.status === "descartado" || unit.status === "desativado") continue;
-    for (const [label, date] of [
-      ["Manutenção", unit.proxima_manutencao],
-      ["Calibração", unit.instrumento ? unit.proxima_calibracao : null],
-      ["Garantia", unit.garantia_ate]
-    ]) {
-      if (!date || date > localDate()) continue;
-      alerts.push({
-        type: "unit",
-        title: `${label} ${date === localDate() ? "vence hoje" : "vencida"} — ${unit.identificacao}`,
-        message: dateBR(date),
-        href: "#itens"
-      });
-    }
   }
 
   return {

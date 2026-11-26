@@ -121,15 +121,18 @@ export async function renderFinanceiro() {
   };
 
   const drawKpis = () => {
-    const monthStart = `${localDate().slice(0, 7)}-01`;
+    const month = localDate().slice(0, 7);
+    const monthStart = `${month}-01`;
     const itemById = new Map(items.map(item => [item.id, item]));
-    const monthlyExpenses = costs.filter(row => inContext(row) && row.data_custo >= monthStart)
+    const monthEnd = `${month}-31`;
+    const monthlyExpenses = costs.filter(row => inContext(row) && row.data_custo >= monthStart && row.data_custo <= monthEnd)
       .reduce((sum, row) => sum + Number(row.valor || 0), 0);
-    const monthlyPurchases = purchases.filter(row => row.data_compra >= monthStart &&
+    const monthlyPurchases = purchases.filter(row => row.data_compra >= monthStart && row.data_compra <= monthEnd &&
       (!activeAquariumId || itemById.get(row.item_id)?.aquario_id === activeAquariumId))
       .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0);
     const itemInvestments = items.filter(inContext).reduce((sum, item) => sum + Number(item.custo_aquisicao || 0), 0);
-    const aquariumInvestments = aquariumRows.filter(inContext).reduce((sum, aquarium) => sum + Number(aquarium.custo_aquisicao || 0), 0);
+    const aquariumInvestments = aquariumRows.filter(aquarium => !activeAquariumId || aquarium.id === activeAquariumId)
+      .reduce((sum, aquarium) => sum + Number(aquarium.custo_aquisicao || 0), 0);
     const faunaInvestment = fauna.filter(inContext).reduce((sum, row) => sum + Number(row.custo_total || 0), 0);
     const energyItems = items.filter(item => inContext(item) && item.natureza_estoque === "fixo" && item.status === "em_uso");
     const energyKwh = energyItems.reduce((sum, item) =>
@@ -188,7 +191,7 @@ export async function renderFinanceiro() {
       title: existing ? "Editar rotina" : "Nova rotina",
       fields: routineFields,
       record: existing || { ultima_execucao: localDate(), proxima_execucao: localDate(), frequencia_dias: 7, custo_estimado: 0, gerar_custo_ao_concluir: true, ativo: true },
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const payload = {
           ...values,
           aquario_id: values.aquario_id || null,
@@ -201,6 +204,7 @@ export async function renderFinanceiro() {
           ? await supabase.from("cronogramas_manutencao").update(payload).eq("id", existing.id)
           : await supabase.from("cronogramas_manutencao").insert(payload);
         if (result.error) throw result.error;
+        modalRoot.remove();
         toast("Rotina salva.");
         await reload();
       }
@@ -222,12 +226,13 @@ export async function renderFinanceiro() {
       title: existing ? "Editar despesa" : "Nova despesa",
       fields: costFields,
       record: existing || { data_custo: localDate(), valor: 0 },
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const payload = { ...values, aquario_id: values.aquario_id || null, valor: Number(values.valor) };
         const result = existing
           ? await supabase.from("custos_manutencao").update(payload).eq("id", existing.id)
           : await supabase.from("custos_manutencao").insert(payload);
         if (result.error) throw result.error;
+        modalRoot.remove();
         toast("Despesa salva.");
         await reload();
       }
@@ -239,7 +244,7 @@ export async function renderFinanceiro() {
       title: "Tarifa de energia",
       fields: [{ name: "tarifa_kwh", label: "Valor por kWh (R$)", type: "number", min: 0, step: "0.0001", required: true }],
       record: settings,
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { data: userResult, error: userError } = await supabase.auth.getUser();
         if (userError) throw userError;
         const { error } = await supabase.from("user_settings").upsert({
@@ -248,6 +253,7 @@ export async function renderFinanceiro() {
           moeda: settings.moeda || "BRL"
         }, { onConflict: "user_id" });
         if (error) throw error;
+        modalRoot.remove();
         toast("Tarifa atualizada.");
         await reload();
       }
@@ -264,7 +270,7 @@ export async function renderFinanceiro() {
     await formModal({
       title: `Concluir — ${routine.titulo}`,
       fields,
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const { error } = await supabase.rpc("concluir_cronograma_manutencao", {
           p_cronograma_id: routine.id,
           p_data_execucao: values.data_execucao,
@@ -273,6 +279,7 @@ export async function renderFinanceiro() {
             : Number(values.valor_real)
         });
         if (error) throw error;
+        modalRoot.remove();
         toast("Execução registrada e próxima data atualizada.");
         await reload();
       }

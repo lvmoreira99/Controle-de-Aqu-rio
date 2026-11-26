@@ -198,7 +198,7 @@ export async function renderParametros() {
       title: existing ? "Editar medição" : "Nova medição",
       fields,
       record,
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         const allKeys = [...parameters, ...marineParameters].map(([key]) => key);
         const numeric = Object.fromEntries(allKeys.filter(key => key in values).map(key => [key, values[key]]));
         const payload = {
@@ -211,6 +211,7 @@ export async function renderParametros() {
           ? await supabase.from("parametros_agua").update(payload).eq("id", existing.id)
           : await supabase.from("parametros_agua").insert(payload);
         if (result.error) throw result.error;
+        modalRoot.remove();
         toast("Medição salva.");
         await reload();
       }

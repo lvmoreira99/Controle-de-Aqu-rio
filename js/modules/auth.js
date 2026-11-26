@@ -1,5 +1,7 @@
 import { supabase } from "../supabaseClient.js";
-import { toast } from "../app.js";
+import { refresh, toast } from "../app.js";
+
+export const RECOVERY_SESSION_KEY = "controle-aquario-password-recovery";
 
 const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -23,6 +25,7 @@ function attachBrazilPhoneMask(input) {
 
 export function renderAuth(onboarding = false, profile = {}, screen = "login") {
   const app = document.querySelector("#app");
+  const isRecovery = screen === "recovery" && !onboarding;
   const isSignup = screen === "signup" && !onboarding;
   const safeName = escapeHtml(profile.nome || "");
   const safePhone = escapeHtml(profile.telefone || "");
@@ -35,10 +38,10 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
           <span>Controle de <strong>Aquário</strong></span>
         </div>
         <div class="auth-intro">
-          <h1>${onboarding ? "Complete seu cadastro" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta")}</h1>
+          <h1>${onboarding ? "Complete seu cadastro" : (isRecovery ? "Defina sua nova senha" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta"))}</h1>
           <p>${onboarding
             ? "Só precisamos destas informações para liberar seu acesso."
-            : (isSignup ? "Cadastre-se para organizar e acompanhar seus aquários." : "Entre para continuar acompanhando seus aquários.")}</p>
+            : (isRecovery ? "Escolha uma nova senha para sua conta." : (isSignup ? "Cadastre-se para organizar e acompanhar seus aquários." : "Entre para continuar acompanhando seus aquários."))}</p>
         </div>
 
         ${onboarding ? `
@@ -47,6 +50,13 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
             <div class="field"><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" required placeholder="(21) 99999-9999" value="${safePhone}"></div>
             <button class="btn primary auth-submit" type="submit">Salvar e continuar</button>
           </form>
+        ` : isRecovery ? `
+          <form id="authform" class="auth-form">
+            <div class="field"><label for="senha">Nova senha</label><input id="senha" name="senha" type="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo de 6 caracteres"></div>
+            <div class="field"><label for="confirmarSenha">Confirmar nova senha</label><input id="confirmarSenha" name="confirmarSenha" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite a senha novamente"></div>
+            <button class="btn primary auth-submit" type="submit">Salvar nova senha</button>
+          </form>
+          <p class="auth-switch"><button type="button" class="auth-link" id="cancel-recovery">Cancelar e sair</button></p>
         ` : isSignup ? `
           <form id="authform" class="auth-form">
             <div class="field"><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required minlength="2" placeholder="Seu nome"></div>
@@ -80,8 +90,17 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     const button = form.querySelector('button[type="submit"]');
     const data = Object.fromEntries(new FormData(form));
     button.disabled = true;
-    button.textContent = onboarding ? "Salvando..." : (isSignup ? "Criando conta..." : "Entrando...");
+    button.textContent = onboarding || isRecovery ? "Salvando..." : (isSignup ? "Criando conta..." : "Entrando...");
     try {
+      if (isRecovery) {
+        if (data.senha !== data.confirmarSenha) throw new Error("As senhas não coincidem.");
+        const { error } = await supabase.auth.updateUser({ password: data.senha });
+        if (error) throw error;
+        sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+        await refresh();
+        toast("Senha atualizada.");
+        return;
+      }
       if (onboarding) {
         const phoneDigits = String(data.telefone || "").replace(/\D/g, "");
         if (phoneDigits.length < 10 || phoneDigits.length > 11) throw new Error("Informe um telefone brasileiro válido com DDD.");
@@ -117,12 +136,25 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     } catch (error) {
       toast(error.message || "Não foi possível concluir. Tente novamente.");
       button.disabled = false;
-      button.textContent = onboarding ? "Salvar e continuar" : (isSignup ? "Criar minha conta" : "Entrar");
+      button.textContent = onboarding ? "Salvar e continuar" : (isRecovery ? "Salvar nova senha" : (isSignup ? "Criar minha conta" : "Entrar"));
     }
   };
 
   document.querySelector("#show-signup")?.addEventListener("click", () => renderAuth(false, {}, "signup"));
   document.querySelector("#show-login")?.addEventListener("click", () => renderAuth(false, {}, "login"));
+  document.querySelector("#cancel-recovery")?.addEventListener("click", async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+      await refresh();
+    } catch (error) {
+      toast(error.message || "Não foi possível sair.");
+      button.disabled = false;
+    }
+  });
   document.querySelector("#google")?.addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -137,7 +169,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
   document.querySelector("#forgot")?.addEventListener("click", async () => {
     const email = document.querySelector('[name="email"]').value.trim();
     if (!email) return toast("Informe seu e-mail para recuperar a senha.");
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.href });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     toast(error ? error.message : "Enviamos as instruções de recuperação para seu e-mail.");
   });
 }

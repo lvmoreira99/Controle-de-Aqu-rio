@@ -1,5 +1,5 @@
 import { supabase, friendlyError } from "./supabaseClient.js";
-import { renderAuth } from "./modules/auth.js";
+import { RECOVERY_SESSION_KEY, renderAuth } from "./modules/auth.js";
 import { renderAquarios } from "./modules/aquarios.js";
 import { renderFauna } from "./modules/fauna.js";
 import { renderItens } from "./modules/itens.js";
@@ -74,15 +74,26 @@ export async function refresh() {
   const user = session?.user || null;
   state.user = user;
   if (!user) {
+    sessionStorage.removeItem(RECOVERY_SESSION_KEY);
     state.profile = null;
     initializeNotificationBell();
     renderAuth();
     return;
   }
 
+  if (sessionStorage.getItem(RECOVERY_SESSION_KEY) === user.id) {
+    renderAuth(false, {}, "recovery");
+    return;
+  }
+  sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+
   const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", user.id).single();
   if (error) {
     toast(friendlyError(error));
+    return;
+  }
+  if (sessionStorage.getItem(RECOVERY_SESSION_KEY) === user.id) {
+    renderAuth(false, {}, "recovery");
     return;
   }
   state.profile = profile;
@@ -111,6 +122,7 @@ async function renderShell(tab) {
   const { data: aquariums, error: aquariumError } = await supabase
     .from("aquarios").select("id,nome").order("nome", { ascending: true });
   if (aquariumError) throw aquariumError;
+  if (!state.user || sessionStorage.getItem(RECOVERY_SESSION_KEY) === state.user.id) return;
   if (state.aquarioId && !(aquariums || []).some(item => item.id === state.aquarioId)) {
     state.aquarioId = "";
   }
@@ -156,15 +168,22 @@ async function renderShell(tab) {
 }
 
 window.addEventListener("hashchange", () => {
-  if (state.user) renderShell(location.hash.slice(1)).catch(error => {
+  if (state.user && sessionStorage.getItem(RECOVERY_SESSION_KEY) !== state.user.id) renderShell(location.hash.slice(1)).catch(error => {
     console.error(error);
     toast(friendlyError(error));
   });
 });
-supabase.auth.onAuthStateChange(() => window.setTimeout(() => refresh().catch(error => {
-  console.error(error);
-  toast(friendlyError(error));
-}), 0));
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
+    sessionStorage.setItem(RECOVERY_SESSION_KEY, session.user.id);
+  } else if (event === "SIGNED_OUT") {
+    sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+  }
+  window.setTimeout(() => refresh().catch(error => {
+    console.error(error);
+    toast(friendlyError(error));
+  }), 0);
+});
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => {
     console.error("Falha ao registrar o service worker:", error);

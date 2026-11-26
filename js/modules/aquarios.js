@@ -49,7 +49,8 @@ export async function renderAquarios() {
       supabase.from("aquarios").select("*").order("nome", { ascending: true }),
       supabase.from("fauna").select("aquario_id,quantidade,status"),
       supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-      supabase.from("itens").select("aquario_id,nome,potencia_watts,horas_uso_dia"),
+      supabase.from("itens").select("aquario_id,nome,potencia_watts,horas_uso_dia")
+        .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).maybeSingle(),
       supabase.from("custos_manutencao").select("aquario_id,valor")
     ]);
@@ -335,12 +336,13 @@ export async function renderAquarios() {
       title: range ? "Editar faixa ideal" : "Nova faixa ideal",
       fields,
       record: range || {},
-      onSave: async values => {
+      onSave: async (values, _record, modalRoot) => {
         if (Number(values.valor_max) < Number(values.valor_min)) throw new Error("O valor máximo precisa ser igual ou maior que o mínimo.");
         const result = range
           ? await supabase.from("faixas_ideais_parametros").update(values).eq("id", range.id)
           : await supabase.from("faixas_ideais_parametros").insert({ ...values, aquario_id: aquarium.id });
         if (result.error) throw result.error;
+        modalRoot.remove();
         parentModal.remove();
         toast("Faixa ideal salva.");
         await openRanges(aquarium);
@@ -350,7 +352,8 @@ export async function renderAquarios() {
 
   const openDetails = async aquarium => {
     const [items, expenses, settings] = await Promise.all([
-      supabase.from("itens").select("nome,potencia_watts,horas_uso_dia").eq("aquario_id", aquarium.id),
+      supabase.from("itens").select("nome,potencia_watts,horas_uso_dia").eq("aquario_id", aquarium.id)
+        .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
       supabase.from("custos_manutencao").select("valor").eq("aquario_id", aquarium.id),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).single()
     ]);
