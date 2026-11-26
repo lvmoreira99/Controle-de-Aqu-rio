@@ -1,5 +1,187 @@
-import {supabase} from "../supabaseClient.js";import {state,toast,run} from "../app.js";import {brl} from "../supabaseClient.js";
-export async function renderConfiguracoes(){const root=document.querySelector("#view");const [p,s]=await Promise.all([supabase.from("profiles").select("*").eq("id",state.user.id).single(),supabase.from("user_settings").select("*").eq("user_id",state.user.id).single()]);root.innerHTML=`<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS</div><h1>Configurações</h1><p class="muted">Perfil, tarifa elétrica, backup e privacidade.</p></div></div><section class="card"><h3>Perfil</h3><form id="profile" class="formgrid"><div class="field"><label>Nome</label><input name="nome" required value="${p.data.nome||""}"></div><div class="field"><label>Telefone</label><input name="telefone" required value="${p.data.telefone||""}"></div><button class="btn primary">Salvar perfil</button></form></section><section class="card" style="margin-top:16px"><h3>Tarifa de energia</h3><form id="tariff" class="toolbar"><input name="tarifa_kwh" type="number" min="0" step=".0001" value="${s.data?.tarifa_kwh??.85}"><button class="btn primary">Salvar tarifa</button></form></section><section class="card" style="margin-top:16px"><h3>Backup e relatórios</h3><div class="toolbar"><button class="btn" id="backup">Exportar backup JSON</button><button class="btn" id="csv">Exportar CSV</button><button class="btn" id="print">Ficha técnica / PDF</button></div></section><section class="card dangerzone" style="margin-top:16px"><h3>Zona de perigo</h3><p class="muted">A exclusão remove a conta e os dados vinculados de forma permanente.</p><button class="btn danger" id="delete">Excluir minha conta e dados</button></section>`;
-root.querySelector("#profile").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));await run(async()=>{const {error}=await supabase.from("profiles").update(d).eq("id",state.user.id);if(error)throw error;toast("Perfil atualizado.")})};root.querySelector("#tariff").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));await run(async()=>{const {error}=await supabase.from("user_settings").update(d).eq("user_id",state.user.id);if(error)throw error;toast("Tarifa atualizada.")})};
-const tables=["profiles","user_settings","aquarios","aquario_galeria","fauna","itens","itens_historico_compras","faixas_ideais_parametros","parametros_agua","cronogramas_manutencao","custos_manutencao"];const getAll=async()=>{const out={};for(const t of tables){const {data,error}=await supabase.from(t).select("*");if(error)throw error;out[t]=data}return out};const download=(name,data,type)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)};
-root.querySelector("#backup").onclick=async()=>{await run(async()=>download("controle-aquario-backup.json",JSON.stringify(await getAll(),null,2),"application/json"))};root.querySelector("#csv").onclick=async()=>{await run(async()=>{const d=await getAll();for(const [t,rows] of Object.entries(d)){if(!rows.length)continue;const keys=Object.keys(rows[0]);const csv="\ufeff"+[keys.join(";"),...rows.map(r=>keys.map(k=>JSON.stringify(r[k]??"")).join(";"))].join("\r\n");download(t+".csv",csv,"text/csv;charset=utf-8")}})};root.querySelector("#print").onclick=()=>window.print();root.querySelector("#delete").onclick=async()=>{if(confirm("Confirma a exclusão PERMANENTE da conta e de todos os dados?"))await run(async()=>{const {error}=await supabase.rpc("excluir_minha_conta");if(error)throw error;await supabase.auth.signOut();location.reload()})}}
+import { supabase } from "../supabaseClient.js";
+import { modal, run, state, toast } from "../app.js";
+import { aquariumOptions, brl, dateBR, esc, localDate } from "./shared.js";
+
+const tables = [
+  "profiles",
+  "user_settings",
+  "aquarios",
+  "aquario_galeria",
+  "fauna",
+  "fauna_movimentacoes_log",
+  "itens",
+  "itens_historico_compras",
+  "itens_movimentacoes_log",
+  "faixas_ideais_parametros",
+  "parametros_agua",
+  "cronogramas_manutencao",
+  "custos_manutencao",
+  "notificacoes"
+];
+
+export async function renderConfiguracoes() {
+  const root = document.querySelector("#view");
+  const [profileResult, settingsResult] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", state.user.id).single(),
+    supabase.from("user_settings").select("*").eq("user_id", state.user.id).maybeSingle()
+  ]);
+  if (profileResult.error) throw profileResult.error;
+  if (settingsResult.error) throw settingsResult.error;
+  const profile = profileResult.data;
+  const settings = settingsResult.data || { tarifa_kwh: 0.9, moeda: "BRL" };
+
+  root.innerHTML = `<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h1>Configurações</h1>
+    <p class="muted">Gerencie seu perfil, tarifa de energia, exportações e privacidade.</p></div></div>
+    <section class="card section-card"><h2>Perfil</h2><form id="profile-form" class="formgrid">
+      <label class="field"><span>Nome</span><input name="nome" required maxlength="120" value="${esc(profile.nome)}"></label>
+      <label class="field"><span>E-mail</span><input type="email" value="${esc(profile.email)}" readonly></label>
+      <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="30" value="${esc(profile.telefone || "")}"></label>
+      <div class="field"><span>Conta</span><input value="${esc(profile.status_conta)}" readonly></div>
+      <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
+    </form></section>
+    <section class="card section-card"><h2>Tarifa de energia</h2><form id="tariff-form" class="tariff-form">
+      <label class="field"><span>Valor por kWh (R$)</span><input name="tarifa_kwh" type="number" min="0" step="0.0001" required value="${esc(settings.tarifa_kwh)}"></label>
+      <button class="btn primary" type="submit">Salvar tarifa</button>
+    </form><p class="muted">Usada para estimar o custo mensal dos equipamentos cadastrados.</p></section>
+    <section class="card section-card"><h2>Backup e relatórios</h2><p class="muted">Os arquivos incluem apenas dados que sua conta tem permissão para consultar.</p>
+      <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
+      <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
+    <section class="card dangerzone section-card"><h2>Zona de perigo</h2><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
+      <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>`;
+
+  root.querySelector("#profile-form").onsubmit = event => {
+    event.preventDefault();
+    return run(async () => {
+      const formData = new FormData(event.currentTarget);
+      const payload = {
+        nome: String(formData.get("nome") || "").trim(),
+        telefone: String(formData.get("telefone") || "").trim()
+      };
+      if (!payload.nome || !payload.telefone) throw new Error("Preencha nome e telefone.");
+      const { error } = await supabase.from("profiles").update(payload).eq("id", state.user.id);
+      if (error) throw error;
+      state.profile = { ...profile, ...payload };
+      toast("Perfil atualizado.");
+    });
+  };
+
+  root.querySelector("#tariff-form").onsubmit = event => {
+    event.preventDefault();
+    return run(async () => {
+      const value = Number(new FormData(event.currentTarget).get("tarifa_kwh"));
+      if (!Number.isFinite(value) || value < 0) throw new Error("Informe uma tarifa válida.");
+      const { error } = await supabase.from("user_settings").upsert({
+        user_id: state.user.id,
+        tarifa_kwh: value,
+        moeda: settings.moeda || "BRL"
+      }, { onConflict: "user_id" });
+      if (error) throw error;
+      toast("Tarifa atualizada.");
+    });
+  };
+
+  const getAll = async () => {
+    const data = {};
+    for (const table of tables) {
+      const { data: rows, error } = await supabase.from(table).select("*");
+      if (error) throw error;
+      data[table] = rows || [];
+    }
+    return data;
+  };
+
+  const download = (filename, contents, type) => {
+    const url = URL.createObjectURL(new Blob([contents], { type }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  root.querySelector("#backup-json").onclick = () => run(async () => {
+    const data = await getAll();
+    download(`controle-de-aquario-backup-${localDate()}.json`, JSON.stringify(data, null, 2), "application/json");
+    toast("Backup JSON exportado.");
+  });
+  root.querySelector("#backup-csv").onclick = () => run(async () => {
+    const data = await getAll();
+    const quote = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const exportModal = modal("Exportar planilhas CSV", `<p class="muted">Cada tabela será baixada em um arquivo separado, com separador “;” e BOM UTF-8 para Excel.</p>
+      <div class="csv-export-list">${Object.entries(data).map(([table, rows]) =>
+        `<button class="btn" data-csv-table="${esc(table)}" ${rows.length ? "" : "disabled"}>
+          ${esc(table)} · ${rows.length ? `${rows.length} registros` : "sem registros"}</button>`).join("")}</div>`);
+    exportModal.querySelectorAll("[data-csv-table]").forEach(button => {
+      button.onclick = () => {
+        const table = button.dataset.csvTable;
+        const rows = data[table];
+        if (!rows.length) return;
+        const columns = Object.keys(rows[0]);
+        const csv = `\ufeff${[columns.map(quote).join(";"), ...rows.map(row => columns.map(key => {
+          const value = row[key];
+          return quote(value && typeof value === "object" ? JSON.stringify(value) : value);
+        }).join(";"))].join("\r\n")}`;
+        download(`controle-de-aquario-${table}-${localDate()}.csv`, csv, "text/csv;charset=utf-8");
+        toast(`CSV de ${table} exportado.`);
+      };
+    });
+  });
+
+  root.querySelector("#technical-sheet").onclick = () => run(async () => {
+    const [aquariums, faunaResult, itemsResult, measurementsResult, routinesResult, costsResult] = await Promise.all([
+      aquariumOptions(),
+      supabase.from("fauna").select("*").order("nome_popular"),
+      supabase.from("itens").select("*").order("nome"),
+      supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
+      supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
+      supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false })
+    ]);
+    for (const result of [faunaResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
+      if (result.error) throw result.error;
+    }
+    const aquariumById = new Map(aquariums.map(item => [item.id, item]));
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) throw new Error("O navegador bloqueou a ficha. Permita janelas pop-up e tente novamente.");
+    const cell = value => `<td>${esc(value ?? "—")}</td>`;
+    const aquariumCards = aquariums.map(aquarium => {
+      const measurements = (measurementsResult.data || []).find(row => row.aquario_id === aquarium.id);
+      return `<section><h2>${esc(aquarium.nome)}</h2><p>${esc(aquarium.categoria_agua)} · ${esc(aquarium.status)} · ${Number(aquarium.litragem_bruta || 0)} L · ${brl(aquarium.custo_aquisicao)}</p>
+        <p>Dimensões: ${aquarium.comprimento_cm} × ${aquarium.largura_cm} × ${aquarium.altura_cm} cm · Filtragem: ${esc(aquarium.tipo_filtragem)} · Montagem: ${dateBR(aquarium.data_montagem)}</p>
+        <p>Última medição: ${measurements ? new Date(measurements.data_hora).toLocaleString("pt-BR") : "Sem medições"} · Temperatura: ${measurements?.temperatura ?? "—"} °C · pH: ${measurements?.ph ?? "—"}</p>
+        <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade</th><th>Entrada</th></tr></thead><tbody>
+        ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.nome_popular)}${cell(row.categoria_fauna)}${cell(row.quantidade)}${cell(row.tipo_entrada)}</tr>`).join("") || `<tr><td colspan="4">Sem registros.</td></tr>`}</tbody></table>
+        <h3>Itens</h3><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Potência</th></tr></thead><tbody>
+        ${(itemsResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.nome)}${cell(row.categoria)}${cell(row.status)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
+      </section>`;
+    }).join("");
+    const standaloneItems = (itemsResult.data || []).filter(row => !row.aquario_id);
+    const maintenance = (routinesResult.data || []).map(row =>
+      `<tr>${cell(row.titulo)}${cell(aquariumById.get(row.aquario_id)?.nome || "—")}${cell(dateBR(row.proxima_execucao))}${cell(`A cada ${row.frequencia_dias} dias`)}</tr>`).join("");
+    const expenseRows = (costsResult.data || []).map(row =>
+      `<tr>${cell(dateBR(row.data_custo))}${cell(row.descricao)}${cell(aquariumById.get(row.aquario_id)?.nome || "—")}${cell(brl(row.valor))}</tr>`).join("");
+    reportWindow.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha técnica — Controle de Aquário</title>
+      <style>body{font:14px Arial,sans-serif;color:#17212b;margin:32px}h1,h2{color:#075b70}section{page-break-inside:avoid;border-bottom:1px solid #bbb;padding:10px 0 22px}table{width:100%;border-collapse:collapse;margin-bottom:15px}th,td{border:1px solid #bbb;padding:7px;text-align:left}th{background:#e8f4f6}.actions{position:fixed;right:20px;top:15px}@media print{.actions{display:none}body{margin:12mm}}</style></head>
+      <body><button class="actions" onclick="window.print()">Imprimir / Salvar em PDF</button>
+      <h1>Controle de Aquário — Ficha técnica</h1><p>${esc(profile.nome)} · ${esc(profile.email)} · Gerada em ${new Date().toLocaleString("pt-BR")}</p>
+      ${aquariumCards || "<p>Nenhum aquário cadastrado.</p>"}
+      ${standaloneItems.length ? `<section><h2>Itens sem aquário vinculado</h2><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Quantidade</th></tr></thead><tbody>
+      ${standaloneItems.map(row => `<tr>${cell(row.nome)}${cell(row.categoria)}${cell(row.status)}${cell(row.quantidade_atual)}</tr>`).join("")}</tbody></table></section>` : ""}
+      <section><h2>Rotinas futuras</h2><table><thead><tr><th>Rotina</th><th>Aquário</th><th>Próxima execução</th><th>Frequência</th></tr></thead><tbody>${maintenance || `<tr><td colspan="4">Sem rotinas ativas.</td></tr>`}</tbody></table></section>
+      <section><h2>Despesas registradas</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Valor</th></tr></thead><tbody>${expenseRows || `<tr><td colspan="4">Sem despesas.</td></tr>`}</tbody></table></section>
+      </body></html>`);
+    reportWindow.document.close();
+    toast("Ficha técnica gerada.");
+  });
+
+  root.querySelector("#delete-account").onclick = () => run(async () => {
+    if (!confirm("Confirma a exclusão PERMANENTE da sua conta e de todos os dados?")) return;
+    if (prompt('Para confirmar, digite "EXCLUIR".') !== "EXCLUIR") return;
+    const { error } = await supabase.rpc("excluir_minha_conta");
+    if (error) throw error;
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) throw signOutError;
+    window.location.reload();
+  });
+}

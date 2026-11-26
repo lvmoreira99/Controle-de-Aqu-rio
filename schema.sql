@@ -1,5 +1,13 @@
--- O schema foi aplicado diretamente no projeto Supabase Controle de Aquário.
--- Consulte a migration/exportação SQL no painel Supabase para versionamento local.
--- Tabelas: profiles, user_settings, aquarios, aquario_galeria, fauna,
--- fauna_movimentacoes_log, itens, itens_historico_compras, itens_movimentacoes_log,
--- faixas_ideais_parametros, parametros_agua, cronogramas_manutencao, custos_manutencao.
+-- Controle de Aquário — banco Supabase existente
+--
+-- O projeto Supabase foi criado antes do versionamento de migrations e já contém
+-- tabelas, funções, políticas RLS e dados. Este repositório não possui um dump
+-- integral e verificado do estado anterior; portanto, este arquivo não deve ser
+-- tratado como schema de instalação do zero.
+--
+-- A alteração versionada deste trabalho está em:
+-- supabase/migrations/20261125193000_aquamanager_cycle_notifications_and_integrity.sql
+--
+-- Aplique migrations pelo fluxo de migrations do Supabase. Não execute este
+-- comentário como substituto da migration nem remova objetos do banco para
+-- tentar recriar um schema incompleto.

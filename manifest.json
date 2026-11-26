@@ -1,10 +1,17 @@
 {
   "name": "Controle de Aquário",
   "short_name": "Aquário",
-  "description": "Gerenciador completo de aquários",
+  "description": "Controle pessoal de aquários, fauna, parâmetros e manutenção.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#07131f",
   "theme_color": "#07131f",
-  "icons": []
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

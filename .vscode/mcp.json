@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "supabase-aquario": {
+      "url": "https://mcp.supabase.com/mcp?project_ref=dqtghqqnfcbajqqzdeof",
+      "type": "http"
+    }
+  }
+}

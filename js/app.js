@@ -1,17 +1,174 @@
-import {supabase,friendlyError} from "./supabaseClient.js";
-import {renderAuth} from "./modules/auth.js";
-import {renderAquarios} from "./modules/aquarios.js";
-import {renderFauna} from "./modules/fauna.js";
-import {renderItens} from "./modules/itens.js";
-import {renderParametros} from "./modules/parametros.js";
-import {renderFinanceiro} from "./modules/financeiro.js";
-import {renderConfiguracoes} from "./modules/configuracoes.js";
-const tabs=[["aquarios","Aquários","fa-solid fa-fish"],["fauna","Fauna","fa-solid fa-water"],["itens","Itens & Estoque","fa-solid fa-boxes-stacked"],["parametros","Parâmetros","fa-solid fa-flask"],["financeiro","Financeiro & Rotinas","fa-solid fa-chart-line"],["configuracoes","Configurações","fa-solid fa-gear"]];
-const renderers={aquarios:renderAquarios,fauna:renderFauna,itens:renderItens,parametros:renderParametros,financeiro:renderFinanceiro,configuracoes:renderConfiguracoes};
-export const state={user:null,profile:null,aquarioId:""};
-export function toast(msg){const el=document.querySelector("#toast");el.className="toast";el.textContent=msg;setTimeout(()=>{el.className=""},4500)}
-export async function run(action){try{return await action()}catch(e){console.error(e);toast(friendlyError(e));throw e}}
-export function modal(title,body){const w=document.createElement("div");w.className="modalback";w.innerHTML=`<section class="modal"><div class="modalhead"><h2>${title}</h2><button class="btn" data-close>✕</button></div>${body}</section>`;w.addEventListener("click",e=>{if(e.target===w||e.target.closest("[data-close]"))w.remove()});document.body.append(w);return w}
-export async function refresh(){const {data:{user}}=await supabase.auth.getUser();state.user=user;if(!user){renderAuth();return}const {data:profile,error}=await supabase.from("profiles").select("*").eq("id",user.id).single();if(error){toast(friendlyError(error));return}state.profile=profile;if(!profile.cadastro_completo){renderAuth(true,profile);return}renderShell(location.hash.slice(1)||"aquarios")}
-function renderShell(tab){if(!renderers[tab])tab="aquarios";const nav=()=>tabs.map(([id,label,icon])=>`<button class="navbtn ${id===tab?"active":""}" data-tab="${id}"><i class="${icon}"></i>${label}</button>`).join("");document.querySelector("#app").innerHTML=`<div class="shell"><header class="top"><div class="brand"><i class="fa-solid fa-fish-fins"></i> Controle de Aquário</div><div class="topright"><span class="muted useremail">${state.profile?.nome||state.user.email}</span><button class="btn" id="signout" title="Sair"><i class="fa-solid fa-right-from-bracket"></i></button></div></header><div class="layout"><aside class="side">${nav()}</aside><main id="view"></main><nav class="bottom">${nav()}</nav></div></div>`;document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab});document.querySelector("#signout").onclick=async()=>{await supabase.auth.signOut();refresh()};renderers[tab]();}
-window.addEventListener("hashchange",()=>{if(state.user)renderShell(location.hash.slice(1))});supabase.auth.onAuthStateChange(()=>setTimeout(refresh,0));if("serviceWorker"in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));refresh();
+import { supabase, friendlyError } from "./supabaseClient.js";
+import { renderAuth } from "./modules/auth.js";
+import { renderAquarios } from "./modules/aquarios.js";
+import { renderFauna } from "./modules/fauna.js";
+import { renderItens } from "./modules/itens.js";
+import { renderParametros } from "./modules/parametros.js";
+import { renderFinanceiro } from "./modules/financeiro.js";
+import { renderConfiguracoes } from "./modules/configuracoes.js";
+import { initializeNotificationBell } from "./modules/notificacoes.js";
+
+const tabs = [
+  ["aquarios", "Aquários", "fa-solid fa-fish"],
+  ["fauna", "Fauna", "fa-solid fa-water"],
+  ["itens", "Itens & Estoque", "fa-solid fa-boxes-stacked"],
+  ["parametros", "Parâmetros", "fa-solid fa-flask"],
+  ["financeiro", "Financeiro & Rotinas", "fa-solid fa-chart-line"],
+  ["configuracoes", "Configurações", "fa-solid fa-gear"]
+];
+const renderers = {
+  aquarios: renderAquarios,
+  fauna: renderFauna,
+  itens: renderItens,
+  parametros: renderParametros,
+  financeiro: renderFinanceiro,
+  configuracoes: renderConfiguracoes
+};
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;"
+}[character]));
+
+export const state = { user: null, profile: null, aquarioId: "" };
+
+export function toast(message) {
+  const element = document.querySelector("#toast");
+  if (!element) return;
+  element.className = "toast";
+  element.textContent = message;
+  window.clearTimeout(element.toastTimer);
+  element.toastTimer = window.setTimeout(() => { element.className = ""; }, 4500);
+}
+
+export async function run(action) {
+  try {
+    return await action();
+  } catch (error) {
+    console.error(error);
+    toast(friendlyError(error));
+    throw error;
+  }
+}
+
+export function modal(title, body) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "modalback";
+  wrapper.innerHTML = `<section class="modal"><div class="modalhead"><h2>${escapeHtml(title)}</h2>
+    <button class="btn" data-close aria-label="Fechar">✕</button></div>${body}</section>`;
+  wrapper.addEventListener("click", event => {
+    if (event.target === wrapper || event.target.closest("[data-close]")) wrapper.remove();
+  });
+  document.body.append(wrapper);
+  return wrapper;
+}
+
+export async function refresh() {
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) {
+    toast(friendlyError(sessionError));
+    return;
+  }
+  const user = session?.user || null;
+  state.user = user;
+  if (!user) {
+    state.profile = null;
+    renderAuth();
+    return;
+  }
+
+  const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+  if (error) {
+    toast(friendlyError(error));
+    return;
+  }
+  state.profile = profile;
+  if (profile.status_conta && profile.status_conta !== "ativo") {
+    await supabase.auth.signOut();
+    state.user = null;
+    toast("Esta conta está inativa. Entre em contato com o suporte.");
+    renderAuth();
+    return;
+  }
+  if (!profile.cadastro_completo) {
+    renderAuth(true, profile);
+    return;
+  }
+  await renderShell(location.hash.slice(1) || "aquarios");
+}
+
+export function setAquariumContext(id) {
+  state.aquarioId = id || "";
+  const selector = document.querySelector("#global-aquarium");
+  if (selector) selector.value = state.aquarioId;
+}
+
+async function renderShell(tab) {
+  if (!renderers[tab]) tab = "aquarios";
+  const { data: aquariums, error: aquariumError } = await supabase
+    .from("aquarios").select("id,nome").order("nome", { ascending: true });
+  if (aquariumError) throw aquariumError;
+  if (state.aquarioId && !(aquariums || []).some(item => item.id === state.aquarioId)) {
+    state.aquarioId = "";
+  }
+  const renderNavigation = () => tabs.map(([id, label, icon]) =>
+    `<button class="navbtn ${id === tab ? "active" : ""}" data-tab="${id}">
+      <i class="${icon}"></i>${label}</button>`).join("");
+  const app = document.querySelector("#app");
+  app.innerHTML = `<div class="shell"><header class="top">
+    <div class="brand"><i class="fa-solid fa-fish-fins"></i> Controle de Aquário</div>
+    <div class="topright"><span class="muted useremail">${escapeHtml(state.profile?.nome || state.user.email)}</span>
+      <label class="global-aquarium-label" for="global-aquarium"><span>Aquário</span>
+        <select id="global-aquarium"><option value="">Todos</option>${(aquariums || []).map(item =>
+    `<option value="${escapeHtml(item.id)}" ${item.id === state.aquarioId ? "selected" : ""}>${escapeHtml(item.nome)}</option>`).join("")}</select>
+      </label>
+      <button class="btn notification-bell" id="notification-bell" aria-label="Notificações">
+        <i class="fa-solid fa-bell"></i><span id="notification-count" class="notification-count" hidden>0</span>
+      </button>
+      <button class="btn" id="signout" title="Sair" aria-label="Sair"><i class="fa-solid fa-right-from-bracket"></i></button>
+    </div></header>
+    <div class="layout"><aside class="side">${renderNavigation()}</aside><main id="view"></main>
+      <nav class="bottom">${renderNavigation()}</nav></div></div>`;
+
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.onclick = () => { location.hash = button.dataset.tab; };
+  });
+  document.querySelector("#global-aquarium").onchange = event => {
+    state.aquarioId = event.currentTarget.value;
+    void renderShell(tab).catch(error => {
+      console.error(error);
+      toast(friendlyError(error));
+    });
+  };
+  document.querySelector("#signout").onclick = () => run(async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    state.user = null;
+    state.profile = null;
+    renderAuth();
+  }).catch(() => {});
+  initializeNotificationBell();
+  void run(() => renderers[tab]()).catch(() => {});
+}
+
+window.addEventListener("hashchange", () => {
+  if (state.user) renderShell(location.hash.slice(1)).catch(error => {
+    console.error(error);
+    toast(friendlyError(error));
+  });
+});
+supabase.auth.onAuthStateChange(() => window.setTimeout(() => refresh().catch(error => {
+  console.error(error);
+  toast(friendlyError(error));
+}), 0));
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => {
+    console.error("Falha ao registrar o service worker:", error);
+  }));
+}
+refresh().catch(error => {
+  console.error(error);
+  toast(friendlyError(error));
+});

@@ -5,6 +5,22 @@ const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[c]));
 
+function attachBrazilPhoneMask(input) {
+  if (!input) return;
+  input.addEventListener("input", () => {
+    const digits = input.value.replace(/\D/g, "").slice(0, 11);
+    if (digits.length <= 2) {
+      input.value = digits ? `(${digits}` : "";
+      return;
+    }
+    const area = digits.slice(0, 2);
+    const number = digits.slice(2);
+    input.value = number.length > 4
+      ? `(${area}) ${number.slice(0, -4)}-${number.slice(-4)}`
+      : `(${area}) ${number}`;
+  });
+}
+
 export function renderAuth(onboarding = false, profile = {}, screen = "login") {
   const app = document.querySelector("#app");
   const isSignup = screen === "signup" && !onboarding;
@@ -58,6 +74,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     </main>`;
 
   const form = document.querySelector("#authform");
+  attachBrazilPhoneMask(form.querySelector('[name="telefone"]'));
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector('button[type="submit"]');
@@ -66,6 +83,8 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     button.textContent = onboarding ? "Salvando..." : (isSignup ? "Criando conta..." : "Entrando...");
     try {
       if (onboarding) {
+        const phoneDigits = String(data.telefone || "").replace(/\D/g, "");
+        if (phoneDigits.length < 10 || phoneDigits.length > 11) throw new Error("Informe um telefone brasileiro válido com DDD.");
         const { data: { user } } = await supabase.auth.getUser();
         const { error } = await supabase.from("profiles").update({ nome: data.nome.trim(), telefone: data.telefone.trim() }).eq("id", user.id);
         if (error) throw error;
@@ -75,6 +94,9 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
         return;
       }
       if (isSignup) {
+        const phoneDigits = String(data.telefone || "").replace(/\D/g, "");
+        if (phoneDigits.length < 10 || phoneDigits.length > 11) throw new Error("Informe um telefone brasileiro válido com DDD.");
+        if (String(data.nome || "").trim().length < 2) throw new Error("Informe seu nome completo.");
         if (data.senha !== data.confirmarSenha) throw new Error("As senhas não coincidem.");
         const { data: result, error } = await supabase.auth.signUp({
           email: data.email.trim(),
@@ -104,8 +126,13 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
   document.querySelector("#google")?.addEventListener("click", async event => {
     const button = event.currentTarget;
     button.disabled = true;
-    const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-    if (error) { toast(error.message); button.disabled = false; }
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+    } catch (error) {
+      toast(error.message || "Não foi possível iniciar o acesso com Google.");
+      button.disabled = false;
+    }
   });
   document.querySelector("#forgot")?.addEventListener("click", async () => {
     const email = document.querySelector('[name="email"]').value.trim();

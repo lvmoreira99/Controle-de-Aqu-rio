@@ -1,24 +1,41 @@
 CONTROLE DE AQUÁRIO
-Frontend HTML/CSS/JavaScript Vanilla + Supabase.
+Aplicativo pessoal para organizar aquários, fauna, itens, parâmetros, custos e manutenção.
 
-COMO EXECUTAR
-1. Extraia o ZIP e abra a pasta controle-de-aquario no VS Code.
-2. Abra index.html com a extensão Live Server. Não abra por file://.
-3. O projeto Supabase e a chave publishable estão configurados em js/supabaseClient.js.
-4. Cadastros por e-mail podem exigir confirmação conforme a configuração Auth do projeto.
-5. Google OAuth depende de credenciais OAuth próprias em Supabase > Authentication > Providers > Google e URL de redirecionamento autorizada.
-6. Para instalar como PWA, publique a pasta em hospedagem HTTPS. Ícones PWA próprios ainda precisam ser adicionados ao manifest.
+EXECUÇÃO
+1. Abra esta pasta no VS Code.
+2. Sirva os arquivos por HTTP local (por exemplo, com Live Server); não abra index.html por file://.
+3. Publique em HTTPS para instalar o PWA e habilitar notificações push.
+4. O nome exibido do produto é “Controle de Aquário”. AquaManager aparece apenas em nomes internos herdados e identificadores técnicos.
 
-AJUSTES DESTA VERSÃO
-- A tela inicial sem sessão agora é exclusivamente a tela de login.
-- Cadastro manual fica em uma tela separada, acessada por “Criar conta”.
-- Login mantém recuperação de senha e acesso com Google.
-- O cadastro e a edição de aquários apresentam apenas “Doce” e “Salgado”.
-- Para manter compatibilidade com o banco atual, “Salgado” é armazenado como categoria_agua='marinho'; o tipo interno é preenchido automaticamente.
-- Registros antigos com categoria_agua='salobro' também aparecem como “Salgado” na interface e não são alterados até serem salvos.
+SUPABASE
+- O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
+- Configure os provedores de e-mail/senha e Google OAuth no projeto Supabase, incluindo as URLs de redirecionamento da hospedagem.
+- Habilite “Leaked Password Protection” em Authentication > Security and Protection; a ferramenta disponível não permite alterar esta configuração do Auth.
+- O Storage aquamanager-media é privado. Imagens são enviadas sob a pasta do usuário e exibidas por URLs assinadas.
+- O banco já existia antes do versionamento de migrations. schema.sql explica essa limitação; ele não é um dump para instalação do zero.
+- A migration incremental está em supabase/migrations/20261125193000_aquamanager_cycle_notifications_and_integrity.sql. Ela ajusta as regras de fauna e filtragem, remove descricao_filtragem, adiciona custo_aquisicao aos aquários, integra dimensões de itens, cria notificações/push, índices e exclusão segura de aquário, e agenda a verificação de ciclagem.
+- A migration supabase/migrations/20261125230800_rls_auth_uid_initplans.sql indexa o vínculo de notificações e atualiza as chamadas de auth.uid() nas políticas RLS para evitar reavaliação por linha, sem alterar os escopos de acesso.
+- O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
+- A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
-BANCO DE DADOS
-O schema foi aplicado diretamente no projeto Supabase Controle de Aquário. O arquivo schema.sql desta pasta é uma nota de referência, não uma exportação integral de migrations. Não execute esse arquivo como script de criação. Para versionamento, exporte o schema/migrations diretamente pelo painel Supabase.
+MIGRATION E CICLAGEM
+- Aplique a migration pelo fluxo de migrations do Supabase. Ela pressupõe o schema preexistente verificado e não deve ser usada em um banco vazio.
+- O SQL inclui conversões e validações para preservar dados: aborta se encontrar valores de fauna sem mapeamento e cria o custo dos aquários com valor inicial zero.
+- A rotina de ciclagem depende das extensões pg_cron e pg_net. O script agenda o job aquamanager-complete-cycling-daily.
+- Ao excluir um aquário, a interface permite escolher exclusão direta ou transferência de fauna e itens para outro aquário. Parâmetros/faixas e demais dados ligados à origem não são migrados.
 
-OBSERVAÇÃO
-Esta entrega atualiza os arquivos existentes do frontend e preserva a configuração do projeto Supabase. Não executa migrações nem altera os dados existentes no banco.
+NOTIFICAÇÕES PUSH (CONFIGURAÇÃO OPCIONAL)
+As notificações persistentes e o sininho funcionam após a migration. Push também exige HTTPS, permissão do navegador e configuração dos segredos:
+1. Gere um par VAPID em ambiente local confiável (por exemplo, `npx web-push generate-vapid-keys`). Não publique a chave privada.
+2. Configure VAPID_PUBLIC_KEY em js/supabaseClient.js.
+3. Implante supabase/functions/dispatch-push como Edge Function com JWT desativado; a função valida um segredo webhook próprio.
+4. Cadastre VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (por exemplo, `mailto:seu-email`) e PUSH_WEBHOOK_SECRET nos segredos da Edge Function.
+5. Cadastre o mesmo PUSH_WEBHOOK_SECRET no Supabase Vault com o nome aquamanager_push_webhook_secret, usado pelo trigger PostgreSQL.
+- A migration registra avisos no log do PostgreSQL e mantém a notificação persistente caso o segredo de webhook ainda não tenha sido configurado; o envio push só ocorre quando toda a configuração estiver pronta.
+- Assinaturas push não são exportadas no backup, pois contêm endpoints e chaves criptográficas vinculados aos dispositivos. Elas podem ser recriadas no navegador.
+
+VALIDAÇÕES E DADOS
+- Valores monetários usam BRL; datas são exibidas em pt-BR.
+- Os relatórios JSON/CSV leem apenas tabelas autorizadas pela RLS. Os CSVs são separados por tabela, usam “;” e BOM UTF-8.
+- A ficha técnica abre uma página própria para impressão/Salvar como PDF.
+- Consulte Prompt-inicial.txt para a especificação funcional original.
