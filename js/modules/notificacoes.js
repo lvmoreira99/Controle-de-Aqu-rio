@@ -10,15 +10,17 @@ let currentUserId;
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
 async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, notificationsResult] = await Promise.all([
+  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult] = await Promise.all([
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
     supabase.from("itens").select("id,nome,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
     supabase.from("cronogramas_manutencao").select("id,titulo,aquario_id,proxima_execucao").eq("ativo", true).lte("proxima_execucao", localDate()),
+    supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
+      .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
     supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50)
   ]);
-  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, notificationsResult]) {
+  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult]) {
     if (result.error) throw result.error;
   }
 
@@ -72,6 +74,23 @@ async function loadNotificationData() {
       message: `${labelAquarium(aquariumById.get(routine.aquario_id))} · ${dateBR(routine.proxima_execucao)}`,
       href: "#financeiro"
     });
+  }
+
+  const today = localDate();
+  for (const unit of unitsResult.data || []) {
+    const due = [
+      [unit.proxima_manutencao, "Manutenção"],
+      [unit.instrumento ? unit.proxima_calibracao : null, "Calibração"],
+      [unit.garantia_ate, "Garantia"]
+    ].filter(([date]) => date && date <= today);
+    for (const [date, label] of due) {
+      alerts.push({
+        type: "unit",
+        title: `${label} ${date === today ? "vence hoje" : "vencida"} — ${unit.nome_item} (${unit.identificacao})`,
+        message: `Data: ${dateBR(date)}.`,
+        href: "#itens"
+      });
+    }
   }
 
   return {

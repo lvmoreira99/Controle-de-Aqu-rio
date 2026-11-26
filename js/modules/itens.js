@@ -26,6 +26,15 @@ const statuses = [
   { value: "manutencao", label: "Em manutenção" },
   { value: "descartado", label: "Descartado" }
 ];
+const controlTypes = [
+  { value: "patrimonio", label: "Patrimônio / equipamento" },
+  { value: "unidade", label: "Estoque por unidade" },
+  { value: "volume", label: "Estoque por volume" },
+  { value: "peso", label: "Estoque por peso" },
+  { value: "validade", label: "Consumível com validade" },
+  { value: "ferramenta", label: "Ferramenta / utensílio" },
+  { value: "instrumento", label: "Instrumento de medição" }
+];
 
 export async function renderItens() {
   const root = document.querySelector("#view");
@@ -42,7 +51,8 @@ export async function renderItens() {
         <option value="__unclassified">Sem grupo</option></select>
       <select class="search" id="item-category" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
       <select class="search" id="item-subcategory" aria-label="Filtrar por subcategoria"><option value="">Todas as subcategorias</option></select>
-      <select class="search" id="item-control" aria-label="Filtrar por controle"><option value="">Todos os controles</option><option value="fixo">Reutilizável</option><option value="consumivel">Consumível</option></select>
+      <select class="search" id="item-control" aria-label="Filtrar por controle"><option value="">Todos os controles</option><option value="fixo">Reutilizável</option><option value="consumivel">Consumível</option>
+        ${controlTypes.map(type => `<option value="controle-${type.value}">${type.label}</option>`).join("")}</select>
       <select class="search" id="item-status" aria-label="Filtrar por status"><option value="">Todos os status</option>${statuses.map(status => `<option value="${status.value}">${status.label}</option>`).join("")}</select>
       <select class="search" id="item-sort" aria-label="Ordenar itens"><option value="recent">Mais recentes</option><option value="name">Nome</option><option value="quantity">Quantidade</option><option value="cost">Custo</option></select>
       <button class="btn" type="button" id="item-view-toggle">Ver em grade</button></div>
@@ -88,7 +98,9 @@ export async function renderItens() {
     const visible = items.filter(item => (!aquariumId || item.aquario_id === aquariumId) &&
       (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
       (!category || categoryLabel(item) === category) && (!subcategory || item.subcategoria_item === subcategory) &&
-      (!control || item.natureza_estoque === control) && (!status || item.status === status) && (!query ||
+      (!control || (control.startsWith("controle-")
+        ? (item.controles_item || []).includes(control.slice("controle-".length))
+        : item.natureza_estoque === control)) && (!status || item.status === status) && (!query ||
       `${item.nome} ${item.categoria} ${item.categoria_item || ""} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.sku || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
     const sort = root.querySelector("#item-sort").value;
     if (sort === "name") visible.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
@@ -149,6 +161,7 @@ export async function renderItens() {
     { name: "natureza_estoque", label: "Controle atual", type: "select", required: true, placeholder: "Selecione o controle", options: [
       { value: "fixo", label: "Item reutilizável / equipamento" }, { value: "consumivel", label: "Consumível / estoque" }
     ] },
+    ...controlTypes.map(type => ({ name: `controle_${type.value}`, label: type.label, type: "checkbox" })),
     { name: "aquario_id", label: "Aquário (opcional)", type: "search-select", placeholder: "Pesquise um aquário", options:
       aquariums.map(aquarium => ({ value: aquarium.id, label: aquarium.nome })) },
     { name: "tem_dimensao", label: "Item possui dimensões físicas", type: "checkbox", value: false },
@@ -171,7 +184,12 @@ export async function renderItens() {
     await formModal({
       title: existing ? "Editar item" : "Novo item",
       fields,
-      record: existing || { grupo_item: selectedGroup },
+      record: {
+        ...(existing || { grupo_item: selectedGroup }),
+        ...Object.fromEntries(controlTypes.map(type => [
+          `controle_${type.value}`, (existing?.controles_item || []).includes(type.value)
+        ]))
+      },
       onOpen: modalRoot => {
         const groupInput = modalRoot.querySelector('[name="grupo_item"]');
         const categoryInput = modalRoot.querySelector('[name="categoria_item"]');
@@ -224,7 +242,10 @@ export async function renderItens() {
         const steps = [
           { title: "Identificação", names: ["nome", "grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku", "observacoes"] },
           { title: "Características técnicas", names: ["tem_dimensao", "dimensoes", "especificacao_tecnica", "potencia_watts", "horas_uso_dia"] },
-          { title: "Controle e gestão", names: ["natureza_estoque", "aquario_id", "quantidade_atual", "unidade_medida", "quantidade_minima_alerta", "status"] },
+          { title: "Controle e gestão", names: [
+            "natureza_estoque", ...controlTypes.map(type => `controle_${type.value}`),
+            "aquario_id", "quantidade_atual", "unidade_medida", "quantidade_minima_alerta", "status"
+          ] },
           { title: "Aquisição", names: ["custo_aquisicao", "local_compra_vendedor"] }
         ];
         const panels = steps.map((step, index) => {
@@ -241,6 +262,12 @@ export async function renderItens() {
               : grid.querySelector(`[name="${name}"]`).closest(".field");
             stepGrid.append(field);
           });
+          if (index === 2) {
+            const notice = document.createElement("p");
+            notice.className = "muted field-wide";
+            notice.textContent = "Os controles complementares classificam o item; lotes, conversões e outros recursos ainda estão em desenvolvimento.";
+            stepGrid.prepend(notice);
+          }
           if (index === 0) stepGrid.append(fileField);
           panel.append(heading, stepGrid);
           grid.before(panel);
@@ -302,6 +329,8 @@ export async function renderItens() {
       },
       onSave: async (values, record, modalRoot) => {
         const hasDimensions = values.tem_dimensao === true;
+        const selectedControls = controlTypes.filter(type => values[`controle_${type.value}`]).map(type => type.value);
+        controlTypes.forEach(type => { delete values[`controle_${type.value}`]; });
         ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku"].forEach(name => {
           values[name] = values[name]?.trim() || null;
         });
@@ -313,6 +342,7 @@ export async function renderItens() {
         );
         const data = {
           ...values,
+          controles_item: selectedControls,
           categoria: legacyCategory,
           comprimento_cm: hasDimensions ? values.comprimento_cm : null,
           largura_cm: hasDimensions ? values.largura_cm : null,

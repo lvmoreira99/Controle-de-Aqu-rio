@@ -22,6 +22,7 @@ SUPABASE
 - A migration supabase/migrations/20261127040000_validar_baixa_estoque.sql rejeita baixas de consumíveis superiores ao saldo, sem alterar registros existentes.
 - A migration supabase/migrations/20261127050000_historico_saldos_itens.sql inicia um histórico de alterações do saldo, com acesso de leitura restrito ao proprietário. Saldos já existentes são registrados como ponto inicial, sem presumir operações anteriores. Ao excluir um item, seus movimentos permanecem no backup, identificados pelo nome registrado; a exclusão da conta continua removendo os dados do usuário.
 - A migration supabase/migrations/20261128010000_patrimonio_itens.sql adiciona unidades patrimoniais e registros de manutenção, reparo e calibração, com verificação de proprietário e acesso restrito.
+- A migration supabase/migrations/20261128020000_controles_complementares_itens.sql permite classificar cada item em vários controles, sem alterar os saldos existentes. As classificações começam vazias nos itens anteriores e não ativam automaticamente as funcionalidades ainda pendentes.
 - O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
 - A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
@@ -32,22 +33,24 @@ MIGRATION E CICLAGEM
 - Ao excluir um aquário, a interface permite escolher exclusão direta ou transferência de fauna e itens para outro aquário. Parâmetros/faixas e demais dados ligados à origem não são migrados.
 
 NOTIFICAÇÕES NO APLICATIVO
-O sininho apresenta alertas de parâmetros, estoque e manutenção e o histórico de ciclagem.
+O sininho apresenta alertas de parâmetros, estoque, rotinas, manutenção/calibração e garantia de unidades, além do histórico de ciclagem. Os prazos das unidades são avisados a partir da data informada, enquanto a unidade não estiver desativada ou descartada.
 Enquanto o aplicativo estiver aberto, o sininho é atualizado a cada minuto e novos avisos
 persistentes aparecem também em uma mensagem temporária. A conclusão de ciclagem é
 registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
 Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
-- Itens podem ser classificados em sete grupos, identificados por ícones na seleção ao criar um item, com categorias sugeridas ou preenchidas livremente. Registros anteriores continuam sem grupo até serem editados. A listagem oferece filtros, ordenação e visualização em lista ou grade. O formulário organiza os campos existentes em quatro etapas; o controle atual de estoque ainda distingue apenas itens reutilizáveis de consumíveis.
+- Itens podem ser classificados em sete grupos, identificados por ícones na seleção ao criar um item, com categorias sugeridas ou preenchidas livremente. Registros anteriores continuam sem grupo até serem editados. A listagem oferece filtros, ordenação e visualização em lista ou grade. O formulário organiza os campos existentes em quatro etapas e permite selecionar e filtrar múltiplas classificações de controle. O funcionamento do estoque ainda distingue apenas itens reutilizáveis de consumíveis.
 - Em Itens & Estoque > Unidades, equipamentos e instrumentos podem ser cadastrados individualmente, inclusive para itens que também têm estoque. Manutenção, reparos e calibrações são registrados por unidade; o evento mais recente atualiza as datas correspondentes. A quantidade de unidades patrimoniais não altera o saldo nem o cálculo financeiro legado. Ao excluir o item, as unidades e eventos permanecem disponíveis no backup, mas não na listagem do item excluído.
 - Lotes, validade, estoque por local, conversões automáticas, controles complementares completos e rastreabilidade completa de operações ainda não foram implementados.
+- Regras definidas para a implementação futura: produto vencido deve gerar um modal com opção de descartar ou prosseguir com o consumo, sem bloqueio; unidades patrimoniais devem integrar o saldo físico sem contagem dupla; o custo acompanha cada equipamento, vinculado a zero ou um aquário por vez.
 - As alterações do saldo são registradas a partir da migration de histórico. A edição protege contra sobrescrever um saldo alterado depois da abertura do formulário. A unidade não pode ser alterada enquanto existir saldo; conversões automáticas ainda não foram implementadas.
 - Ao escolher uma imagem JPG, PNG ou WEBP de até 5 MB nos formulários, a prévia é exibida antes de salvar.
 - O teste SQL em supabase/tests/related_owner.sql verifica cadastros e bloqueios de vínculos entre usuários. Execute-o no editor SQL com as permissões necessárias; os registros temporários são revertidos.
 - O teste SQL em supabase/tests/baixa_estoque.sql verifica baixas válidas e inválidas, com registros temporários revertidos.
 - O teste SQL em supabase/tests/historico_saldos_itens.sql verifica registro de movimentos, validações e isolamento entre usuários; seus registros são revertidos.
 - O teste SQL em supabase/tests/patrimonio_itens.sql verifica eventos de patrimônio, datas e isolamento entre usuários; seus registros são revertidos.
+- O teste SQL em supabase/tests/controles_complementares_itens.sql verifica classificações combinadas e valores inválidos; seus registros são revertidos.
 - Valores monetários usam BRL; datas são exibidas em pt-BR.
 - Os relatórios JSON/CSV leem apenas tabelas autorizadas pela RLS. Os CSVs são separados por tabela, usam “;” e BOM UTF-8.
 - A ficha técnica abre uma página própria para impressão/Salvar como PDF.

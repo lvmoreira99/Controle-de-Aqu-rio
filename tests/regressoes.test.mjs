@@ -31,7 +31,8 @@ function fakeElement() {
 test("módulos alterados possuem sintaxe válida", async () => {
   for (const path of [
     "../js/app.js", "../js/modules/auth.js", "../js/modules/aquarios.js",
-    "../js/modules/fauna.js", "../js/modules/parametros.js", "../js/modules/financeiro.js"
+    "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
+    "../js/modules/notificacoes.js"
   ]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     new vm.SourceTextModule(source);
@@ -173,6 +174,132 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(detailBody, /R\$ 7\.2 \/ mês/);
+});
+
+test("item salva e filtra múltiplas classificações de controle", async () => {
+  const elements = new Map();
+  const root = {
+    innerHTML: "",
+    querySelector(selector) {
+      if (!elements.has(selector)) {
+        elements.set(selector, {
+          ...fakeElement(), value: "", hidden: false,
+          addEventListener(name, callback) { this[name] = callback; }
+        });
+      }
+      return elements.get(selector);
+    },
+    querySelectorAll: () => []
+  };
+  const items = [{
+    id: "i", nome: "Cilindro", categoria: "equipamento", natureza_estoque: "fixo",
+    grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
+    unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
+  }];
+  let saved;
+  const supabase = {
+    from() {
+      return {
+        select() { return this; },
+        order() { return this; },
+        update(values) { saved = values; return this; },
+        eq() { return this; },
+        then(resolve, reject) { return Promise.resolve({ data: items, error: null }).then(resolve, reject); }
+      };
+    }
+  };
+  let form;
+  const module = await loadModule("../js/modules/itens.js", {
+    "../supabaseClient.js": { supabase, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
+    "../app.js": { modal() {}, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
+    "./shared.js": {
+      aquariumOptions: async () => [], attachImagePreview() {}, brl: value => `R$ ${value}`,
+      dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {}
+    },
+    "./patrimonio.js": { openPatrimonio() {} }
+  }, { document: { querySelector: () => root } });
+  await module.renderItens();
+  elements.get(".inventory-results").click({
+    target: { closest: () => ({ dataset: { edit: "i" } }) }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(form.record.controle_patrimonio, true);
+  assert.equal(form.record.controle_peso, false);
+  await form.onSave({
+    nome: "Cilindro", grupo_item: "equipamentos", natureza_estoque: "fixo",
+    quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
+    controle_patrimonio: true, controle_peso: true
+  }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
+  assert.deepEqual(Array.from(saved.controles_item), ["patrimonio", "peso"]);
+  assert.equal("controle_patrimonio" in saved, false);
+  items[0].controles_item = saved.controles_item;
+  elements.get("#item-control").value = "controle-peso";
+  await elements.get("#item-control").onchange();
+  assert.match(elements.get("#item-rows").innerHTML, /Cilindro/);
+  elements.get("#item-control").value = "controle-volume";
+  await elements.get("#item-control").onchange();
+  assert.doesNotMatch(elements.get("#item-rows").innerHTML, /Cilindro/);
+});
+
+test("sininho mostra prazos vencidos de unidades sem alertar unidades descartadas", async () => {
+  const fixtures = {
+    aquarios: [], faixas_ideais_parametros: [], parametros_agua: [], itens: [],
+    cronogramas_manutencao: [], notificacoes: [],
+    itens_unidades: [
+      { item_id: "i", nome_item: "Medidor", identificacao: "M1", status: "ativo", instrumento: true,
+        garantia_ate: "2026-11-25", proxima_manutencao: "2026-11-26", proxima_calibracao: "2026-11-20" },
+      { item_id: "i", nome_item: "Outro", identificacao: "M2", status: "ativo", instrumento: false,
+        proxima_calibracao: "2026-11-20", proxima_manutencao: "2026-12-01" },
+      { item_id: "i", nome_item: "Descartado", identificacao: "M3", status: "descartado",
+        proxima_manutencao: "2026-11-20" },
+      { item_id: null, nome_item: "Excluído", identificacao: "M4", status: "ativo",
+        proxima_manutencao: "2026-11-20" }
+    ]
+  };
+  const supabase = {
+    from(table) {
+      const filters = [];
+      return {
+        select() { return this; },
+        order() { return this; },
+        limit() { return this; },
+        eq(key, value) { filters.push(row => row[key] === value); return this; },
+        neq(key, value) { filters.push(row => row[key] !== value); return this; },
+        lte(key, value) { filters.push(row => row[key] <= value); return this; },
+        not(key, operator, value) {
+          if (operator === "is") filters.push(row => row[key] !== value);
+          if (operator === "in") filters.push(row => !value.slice(1, -1).split(",").includes(row[key]));
+          return this;
+        },
+        then(resolve, reject) {
+          return Promise.resolve({ data: fixtures[table].filter(row => filters.every(filter => filter(row))), error: null }).then(resolve, reject);
+        }
+      };
+    }
+  };
+  const bell = { ...fakeElement(), setAttribute() {} };
+  const badge = fakeElement();
+  let modalBody = "";
+  const module = await loadModule("../js/modules/notificacoes.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": {
+      modal(_title, body) { modalBody = body; return { querySelectorAll: () => [] }; },
+      state: { user: { id: "user" } }, toast() {}
+    },
+    "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26" }
+  }, {
+    document: { querySelector: selector => selector === "#notification-bell" ? bell : badge },
+    window: { setInterval: () => 1 },
+    clearInterval() {}
+  });
+  module.initializeNotificationBell();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(badge.textContent, "3");
+  await bell.onclick();
+  assert.match(modalBody, /Manutenção vence hoje — Medidor \(M1\)/);
+  assert.match(modalBody, /Calibração vencida — Medidor \(M1\)/);
+  assert.match(modalBody, /Garantia vencida — Medidor \(M1\)/);
+  assert.doesNotMatch(modalBody, /M2|M3|M4/);
 });
 
 test("recuperação valida confirmação e atualiza senha antes de sair da tela", async () => {
