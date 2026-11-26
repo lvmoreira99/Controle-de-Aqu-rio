@@ -4,17 +4,17 @@ Aplicativo pessoal para organizar aquários, fauna, itens, parâmetros, custos e
 EXECUÇÃO
 1. Abra esta pasta no VS Code.
 2. Sirva os arquivos por HTTP local (por exemplo, com Live Server); não abra index.html por file://.
-3. Publique em HTTPS para instalar o PWA e habilitar notificações push.
+3. Publique em HTTPS para instalar o PWA.
 4. O nome exibido do produto é “Controle de Aquário”. AquaManager aparece apenas em nomes internos herdados e identificadores técnicos.
 
 SUPABASE
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
 - Configure os provedores de e-mail/senha e Google OAuth no projeto Supabase, incluindo as URLs de redirecionamento da hospedagem.
-- Habilite “Leaked Password Protection” em Authentication > Security and Protection; a ferramenta disponível não permite alterar esta configuração do Auth.
 - O Storage aquamanager-media é privado. Imagens são enviadas sob a pasta do usuário e exibidas por URLs assinadas.
 - O banco já existia antes do versionamento de migrations. schema.sql explica essa limitação; ele não é um dump para instalação do zero.
 - A migration incremental está em supabase/migrations/20261125193000_aquamanager_cycle_notifications_and_integrity.sql. Ela ajusta as regras de fauna e filtragem, remove descricao_filtragem, adiciona custo_aquisicao aos aquários, integra dimensões de itens, cria notificações/push, índices e exclusão segura de aquário, e agenda a verificação de ciclagem.
 - A migration supabase/migrations/20261125230800_rls_auth_uid_initplans.sql indexa o vínculo de notificações e atualiza as chamadas de auth.uid() nas políticas RLS para evitar reavaliação por linha, sem alterar os escopos de acesso.
+- A migration supabase/migrations/20261126010000_in_app_notifications_only.sql desativa o envio push removendo o trigger de despacho. A tabela de assinaturas e a função antiga são preservadas, mas não são utilizadas.
 - O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
 - A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
@@ -24,16 +24,12 @@ MIGRATION E CICLAGEM
 - A rotina de ciclagem depende das extensões pg_cron e pg_net. O script agenda o job aquamanager-complete-cycling-daily.
 - Ao excluir um aquário, a interface permite escolher exclusão direta ou transferência de fauna e itens para outro aquário. Parâmetros/faixas e demais dados ligados à origem não são migrados.
 
-NOTIFICAÇÕES PUSH (CONFIGURAÇÃO OPCIONAL)
-As notificações persistentes e o sininho funcionam após a migration. Push também exige HTTPS, permissão do navegador e configuração dos segredos:
-1. Gere os valores localmente com `powershell -ExecutionPolicy Bypass -File .\scripts\generate-push-secrets.ps1 -VapidSubject "mailto:seu-email"` (ou use um URL HTTPS seu como subject). O arquivo é salvo em `%USERPROFILE%`, fora do repositório.
-2. No Supabase > Edge Functions > Secrets, cadastre VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT e PUSH_WEBHOOK_SECRET com os valores gerados.
-3. No Supabase Vault, cadastre novamente PUSH_WEBHOOK_SECRET com o nome aquamanager_push_webhook_secret; o trigger PostgreSQL usa este mesmo segredo para chamar a função.
-4. A função dispatch-push já está implantada com JWT desativado e autenticação por segredo; a chave pública VAPID é entregue pelo próprio endpoint público da função.
-5. Teste ativando push no app em HTTPS e confirme que uma notificação persistente de teste chega ao dispositivo. Não use dados reais para testar o ciclo.
-- A migration registra avisos no log do PostgreSQL e mantém a notificação persistente caso o segredo de webhook ainda não tenha sido configurado; o envio push só ocorre quando toda a configuração estiver pronta.
-- Assinaturas push não são exportadas no backup, pois contêm endpoints e chaves criptográficas vinculados aos dispositivos. Elas podem ser recriadas no navegador.
-- Após configurar os valores, remova o arquivo JSON gerado de forma segura. Nunca o envie por chat, e-mail ou commit.
+NOTIFICAÇÕES NO APLICATIVO
+O sininho apresenta alertas de parâmetros, estoque e manutenção e o histórico de ciclagem.
+Enquanto o aplicativo estiver aberto, o sininho é atualizado a cada minuto e novos avisos
+persistentes aparecem também em uma mensagem temporária. A conclusão de ciclagem é
+registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
+Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
 - Valores monetários usam BRL; datas são exibidas em pt-BR.

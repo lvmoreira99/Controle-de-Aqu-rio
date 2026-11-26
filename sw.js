@@ -1,4 +1,4 @@
-const CACHE = "controle-aquario-v5";
+const CACHE = "controle-aquario-v6";
 const SHELL = [
   "./",
   "./index.html",
@@ -36,38 +36,5 @@ self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || new URL(event.request.url).origin !== location.origin) return;
   event.respondWith(
     caches.match(event.request).then(cached => cached || fetch(event.request))
-  );
-});
-
-self.addEventListener("push", event => {
-  let payload = {};
-  try {
-    payload = event.data?.json() || {};
-  } catch (error) {
-    console.error("Notificação push recebeu conteúdo inválido.", error);
-  }
-  const title = payload.title || "Controle de Aquário";
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: payload.body || "Você tem uma nova notificação.",
-      icon: "./icons/icon.svg",
-      data: { url: payload.url || "/#aquarios" }
-    })
-  );
-});
-
-self.addEventListener("notificationclick", event => {
-  event.notification.close();
-  const requested = new URL(event.notification.data?.url || "/#aquarios", self.location.origin);
-  const destination = requested.origin === self.location.origin ? requested.href : new URL("/#aquarios", self.location.origin).href;
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
-      const current = clients.find(client => client.url.startsWith(self.location.origin));
-      if (current) {
-        current.navigate(destination);
-        return current.focus();
-      }
-      return self.clients.openWindow(destination);
-    })
   );
 });

@@ -75,6 +75,7 @@ export async function refresh() {
   state.user = user;
   if (!user) {
     state.profile = null;
+    initializeNotificationBell();
     renderAuth();
     return;
   }
@@ -147,6 +148,7 @@ async function renderShell(tab) {
     if (error) throw error;
     state.user = null;
     state.profile = null;
+    initializeNotificationBell();
     renderAuth();
   }).catch(() => {});
   initializeNotificationBell();
