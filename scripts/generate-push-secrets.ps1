@@ -15,9 +15,7 @@ function ConvertTo-Base64Url([byte[]]$bytes) {
   return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
 }
 
-$ecdsa = [System.Security.Cryptography.ECDsa]::Create(
-  [System.Security.Cryptography.ECCurve]::NamedCurves.nistP256
-)
+$ecdsa = New-Object System.Security.Cryptography.ECDsaCng -ArgumentList 256
 try {
   $parameters = $ecdsa.ExportParameters($true)
 } finally {
