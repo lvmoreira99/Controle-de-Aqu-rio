@@ -19,6 +19,7 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   item uuid;
+  local_id uuid;
   saldo numeric;
   rejeitado boolean;
 BEGIN
@@ -29,7 +30,8 @@ BEGIN
   END IF;
   PERFORM public.registrar_reposicao_item(item, 3, 10, '2026-01-02', 'Fornecedor teste', 'Compra teste');
   PERFORM public.dar_baixa_consumivel(item, 2);
-  UPDATE public.itens SET quantidade_atual = 4 WHERE id = item;
+  SELECT id INTO local_id FROM public.itens_estoque_locais WHERE user_id = auth.uid() AND nome = 'Estoque principal';
+  PERFORM public.mover_estoque_item(item, 'ajuste_negativo', 2, local_id, NULL, NULL, NULL, NULL, NULL, 'Ajuste de teste');
   IF (SELECT count(*) FROM public.itens_estoque_movimentos WHERE item_id = item) <> 4
     OR NOT EXISTS (SELECT 1 FROM public.itens_estoque_movimentos WHERE item_id = item AND tipo = 'entrada' AND quantidade = 3 AND custo = 10 AND fornecedor = 'Fornecedor teste')
     OR NOT EXISTS (SELECT 1 FROM public.itens_estoque_movimentos WHERE item_id = item AND tipo = 'consumo' AND quantidade = 2 AND saldo_anterior = 8 AND saldo_posterior = 6)

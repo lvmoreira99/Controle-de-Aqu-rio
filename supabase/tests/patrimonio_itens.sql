@@ -19,6 +19,7 @@ DO $test$
 DECLARE
   item uuid;
   unidade uuid;
+  local_reserva uuid;
   outro_aquario uuid;
   rejeitado boolean;
 BEGIN
@@ -26,8 +27,9 @@ BEGIN
   VALUES ('Bomba', 'equipamento', 'fixo') RETURNING id INTO item;
   INSERT INTO public.itens_unidades (item_id, identificacao, instrumento)
   VALUES (item, 'Bomba 1', true) RETURNING id INTO unidade;
-  UPDATE public.itens_unidades SET localizacao = 'Reserva' WHERE id = unidade;
-  IF NOT EXISTS (SELECT 1 FROM public.itens_unidades WHERE id = unidade AND localizacao = 'Reserva') THEN
+  local_reserva := public.criar_local_estoque('Reserva');
+  UPDATE public.itens_unidades SET local_id = local_reserva WHERE id = unidade;
+  IF NOT EXISTS (SELECT 1 FROM public.itens_unidades WHERE id = unidade AND local_id = local_reserva AND localizacao = 'Reserva') THEN
     RAISE EXCEPTION 'Edição da unidade falhou';
   END IF;
   PERFORM public.registrar_evento_unidade(unidade, 'calibracao', '2026-01-01', '2026-06-01', 10, 'Teste');
