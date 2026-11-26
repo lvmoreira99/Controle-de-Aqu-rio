@@ -48,7 +48,7 @@ BEGIN
   IF NOT rejeitado THEN RAISE EXCEPTION 'Mudança de unidade com saldo foi permitida'; END IF;
   rejeitado := false;
   BEGIN
-    PERFORM public.dar_baixa_consumivel(item, 0.001);
+    PERFORM public.dar_baixa_consumivel(item, 0.0001);
   EXCEPTION WHEN raise_exception THEN
     rejeitado := true;
   END;

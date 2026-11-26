@@ -95,6 +95,15 @@ UPDATE public.itens_estoque_movimentos AS movimentos
 SET local_destino_id = locais.id
 FROM public.itens_estoque_locais AS locais
 WHERE movimentos.item_id IS NOT NULL
+  AND movimentos.tipo IN ('saldo_inicial', 'entrada', 'ajuste_positivo')
+  AND locais.user_id = movimentos.user_id
+  AND locais.nome = 'Estoque principal';
+
+UPDATE public.itens_estoque_movimentos AS movimentos
+SET local_origem_id = locais.id
+FROM public.itens_estoque_locais AS locais
+WHERE movimentos.item_id IS NOT NULL
+  AND movimentos.tipo IN ('consumo', 'ajuste_negativo', 'perda', 'descarte', 'patrimonio_saida')
   AND locais.user_id = movimentos.user_id
   AND locais.nome = 'Estoque principal';
 
