@@ -1,0 +1,30 @@
+.fauna-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.fauna-grid>.empty{grid-column:1/-1}
+.fauna-card{padding:0;overflow:hidden;text-align:left;color:inherit;transition:border-color .15s,transform .15s}
+.fauna-card:hover,.fauna-card:focus-visible{border-color:var(--cyan);transform:translateY(-2px)}
+.fauna-card-cover{height:150px;position:relative;display:grid;place-items:center;background:linear-gradient(140deg,#113448,#0b202e);color:#45849a;font-size:2.5rem}
+.fauna-card-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fauna-card-body{display:grid;gap:7px;padding:17px}
+.fauna-card-body>strong{font:700 1.1rem Manrope;overflow-wrap:anywhere}
+.fauna-card-body em{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+.fauna-card-count{margin-top:5px;color:#c9e6ef}
+.fauna-card-count strong{font-size:1.2rem;color:var(--cyan)}
+.fauna-card-link{margin-top:7px;color:var(--teal);font-size:.85rem;font-weight:700}
+.fauna-detail-groups,.fauna-history{display:grid;gap:12px}
+.fauna-aquarium-group{border:1px solid var(--line);border-radius:14px;padding:14px}
+.fauna-aquarium-group h4{margin:0 0 12px;color:#a8e8ed}
+.fauna-record{background:#0b1c29;border-radius:11px;padding:14px;margin-top:10px}
+.fauna-record-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.fauna-record-photo{width:100%;max-width:180px;max-height:130px;object-fit:cover;border-radius:9px;margin-top:12px}
+.fauna-record-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.fauna-record-info div{min-width:0}
+.fauna-record-info dt{font-size:.75rem;color:var(--muted)}
+.fauna-record-info dd{margin:3px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.fauna-info-wide{grid-column:1/-1}
+.fauna-history-event{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:.86rem}
+.fauna-history-event span{color:var(--muted);overflow-wrap:anywhere}
+.fauna-main-actions,.fauna-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.fauna-line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:.86rem}
+.fauna-line>div:first-child{display:grid;gap:4px;min-width:0}
+.fauna-line span{color:var(--muted);overflow-wrap:anywhere}
+@media(max-width:480px){.fauna-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fauna-card-cover{height:120px}.fauna-card-body{padding:12px}.fauna-card-body>strong{font-size:1rem}.fauna-record-info{grid-template-columns:1fr}}

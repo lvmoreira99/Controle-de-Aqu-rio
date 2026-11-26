@@ -41,24 +41,25 @@ export async function renderFinanceiro() {
       <div class="tablewrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Categoria</th><th>Valor</th><th>Ações</th></tr></thead>
       <tbody id="cost-rows"></tbody></table></div></section>`;
 
-  const [aquariums, aquariumsResult, itemsResult, unitsResult, faunaResult, routinesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
+  const [aquariums, aquariumsResult, itemsResult, unitsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
     aquariumOptions(),
     supabase.from("aquarios").select("*"),
     supabase.from("itens").select("*"),
     supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
     supabase.from("fauna").select("custo_total,aquario_id"),
+    supabase.from("fauna_entradas").select("custo_total,aquario_id"),
     supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
     supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
     supabase.from("itens_historico_compras").select("*").order("data_compra", { ascending: false }),
     supabase.from("user_settings").select("*").maybeSingle()
   ]);
-  for (const result of [aquariumsResult, itemsResult, unitsResult, faunaResult, routinesResult, costsResult, purchasesResult, settingsResult]) {
+  for (const result of [aquariumsResult, itemsResult, unitsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult]) {
     if (result.error) throw result.error;
   }
   const aquariumRows = aquariumsResult.data || [];
   const items = itemsResult.data || [];
   let units = unitsResult.data || [];
-  const fauna = faunaResult.data || [];
+  const fauna = [...(faunaResult.data || []), ...(faunaEntriesResult.data || [])];
   let routines = routinesResult.data || [];
   let costs = costsResult.data || [];
   const purchases = purchasesResult.data || [];
@@ -167,7 +168,7 @@ export async function renderFinanceiro() {
   };
 
   const reload = async () => {
-    const [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData] = await Promise.all([
+    const [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
       supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
       supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
       supabase.from("itens").select("*"),
@@ -175,9 +176,10 @@ export async function renderFinanceiro() {
       supabase.from("itens_historico_compras").select("*"),
       supabase.from("user_settings").select("*").maybeSingle(),
       supabase.from("aquarios").select("*"),
-      supabase.from("fauna").select("custo_total,aquario_id")
+      supabase.from("fauna").select("custo_total,aquario_id"),
+      supabase.from("fauna_entradas").select("custo_total,aquario_id")
     ]);
-    for (const result of [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData]) {
+    for (const result of [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
       if (result.error) throw result.error;
     }
     routines = routineResult.data || [];
@@ -186,7 +188,7 @@ export async function renderFinanceiro() {
     units = unitResult.data || [];
     purchases.splice(0, purchases.length, ...(purchaseResult.data || []));
     aquariumRows.splice(0, aquariumRows.length, ...(aquariumResult.data || []));
-    fauna.splice(0, fauna.length, ...(faunaData.data || []));
+    fauna.splice(0, fauna.length, ...(faunaData.data || []), ...(faunaEntriesData.data || []));
     Object.assign(settings, settingsResult.data || {});
     drawKpis();
     drawEnergy();

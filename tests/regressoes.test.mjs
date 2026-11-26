@@ -53,7 +53,8 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
     aquarios: [{ id: "a", custo_aquisicao: 100 }, { id: "b", custo_aquisicao: 200 }],
     itens: [{ id: "item", aquario_id: "a", nome: "Filtro", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
     itens_unidades: [{ id: "unit", item_id: "item", identificacao: "F-01", aquario_id: "a", status: "ativo", valor_compra: 50 }],
-    fauna: [],
+    fauna: [{ aquario_id: "a", custo_total: 10 }, { aquario_id: "b", custo_total: 500 }],
+    fauna_entradas: [{ aquario_id: "a", custo_total: 20 }, { aquario_id: "b", custo_total: 600 }],
     cronogramas_manutencao: [],
     custos_manutencao: [
       { aquario_id: "a", data_custo: "2026-11-02", valor: 8 },
@@ -94,6 +95,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   await module.renderFinanceiro();
   const kpis = elements.get("#finance-kpis").innerHTML;
   assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 150/);
+  assert.match(kpis, /Investido em fauna<\/span><strong>R\$ 30/);
   assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 10/);
   assert.match(kpis, /7\.20 kWh/);
   assert.match(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
@@ -129,7 +131,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     comprimento_cm: 40, largura_cm: 30, altura_cm: 30, tipo_filtragem: "Sump", custo_aquisicao: 0
   };
   const fixtures = {
-    aquarios: [aquarium], fauna: [], parametros_agua: [], custos_manutencao: [], itens_unidades: [],
+    aquarios: [aquarium], fauna_saldos: [{ aquario_id: "a", quantidade: 7 }], parametros_agua: [], custos_manutencao: [], itens_unidades: [],
     user_settings: [{ user_id: "user", tarifa_kwh: 1 }],
     itens: [
       { aquario_id: "a", nome: "Ativo", natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 },
@@ -171,11 +173,115 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     location: {}
   });
   await module.renderAquarios();
+  assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
   assert.match(grid.innerHTML, /R\$ 7\.2/);
   assert.match(grid.innerHTML, /7\.20 kWh/);
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(detailBody, /R\$ 7\.2 \/ mês/);
+});
+
+test("fauna agrupa por nome, categoria e nome científico sem misturar espécies", async () => {
+  const module = await loadModule("../js/modules/fauna.js", {
+    "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
+    "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
+    "./shared.js": { aquariumOptions() {}, attachImagePreview() {}, brl() {}, dateBR() {}, esc() {}, formModal() {}, localDate() {} }
+  });
+  const records = [
+    { id: "a", categoria_fauna: "peixe", nome_popular: "Lambari", especie_cientifica: "Astyanax lacustris" },
+    { id: "b", categoria_fauna: "peixe", nome_popular: " lambari ", especie_cientifica: "ASTYANAX  LACUSTRIS" },
+    { id: "c", categoria_fauna: "peixe", nome_popular: "Lambari", especie_cientifica: "Outra espécie" },
+    { id: "d", categoria_fauna: "peixe", nome_popular: "Lambari", especie_cientifica: null },
+    { id: "e", categoria_fauna: "planta", nome_popular: "Lambari", especie_cientifica: "Astyanax lacustris" }
+  ];
+  const groups = module.groupFauna(records);
+  assert.equal(groups.length, 4);
+  assert.deepEqual(Array.from(groups[0].records, row => row.id), ["a", "b"]);
+  assert.notEqual(module.faunaGroupKey(records[0]), module.faunaGroupKey(records[2]));
+  assert.notEqual(module.faunaGroupKey(records[0]), module.faunaGroupKey(records[3]));
+  assert.notEqual(module.faunaGroupKey(records[0]), module.faunaGroupKey(records[4]));
+});
+
+test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações", async () => {
+  const elements = new Map();
+  const root = {
+    innerHTML: "",
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, {
+        value: "", innerHTML: "", listeners: {},
+        addEventListener(name, callback) { this.listeners[name] = callback; }
+      });
+      return elements.get(selector);
+    }
+  };
+  const fixtures = {
+    fauna_grupos: [{ id: "g", nome_popular: "Lambari", especie_cientifica: "Astyanax", categoria_fauna: "peixe" }],
+    fauna_saldos: [{ grupo_id: "g", aquario_id: "1", quantidade: 2 }, { grupo_id: "g", aquario_id: "2", quantidade: 3 }],
+    fauna_entradas: [{ id: "e", grupo_id: "g", aquario_nome: "Azul", quantidade: 5, tipo_entrada: "compra",
+      data_entrada: "2026-01-01", created_at: "2026-01-01", custo_unitario: 10, custo_total: 50, movimentada: true }],
+    fauna_movimentos: [{ grupo_id: "g", tipo: "transferencia", quantidade: 3, origem_nome: "Azul", destino_nome: "Verde",
+      data_movimento: "2026-02-03", registrado_em: "2026-02-03" }],
+    fauna: [{ id: "old", grupo_id: "g", aquario_id: "1", status: "morto", quantidade: 1, data_entrada: "2025-01-01", custo_unitario: 2, custo_total: 2 }],
+    fauna_movimentacoes_log: [{ fauna_id: "old", tipo_evento: "baixa_morte", quantidade_movimentada: 1, registrado_em: "2025-02-01" }]
+  };
+  const supabase = { from(table) {
+    const query = {
+      select() { return this; },
+      in(_column, ids) { this.ids = ids; return this; },
+      order() { return this; },
+      then(resolve, reject) {
+        const data = this.ids ? fixtures[table].filter(row => this.ids.includes(row.fauna_id)) : fixtures[table];
+        return Promise.resolve({ data, error: null }).then(resolve, reject);
+      }
+    };
+    return query;
+  } };
+  const detail = { innerHTML: "" };
+  let modalClick;
+  let latestRun;
+  const module = await loadModule("../js/modules/fauna.js", {
+    "../supabaseClient.js": { supabase, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
+    "../app.js": {
+      modal: () => ({ isConnected: true, querySelector: () => detail, addEventListener(_name, listener) { modalClick = listener; } }),
+      run: action => { latestRun = Promise.resolve().then(action); return latestRun; },
+      setAquariumContext() {}, state: { aquarioId: "" }, toast() {}
+    },
+    "./shared.js": {
+      aquariumOptions: async () => [{ id: "1", nome: "Azul" }, { id: "2", nome: "Verde" }],
+      attachImagePreview() {}, brl: value => String(value), dateBR: value => value,
+      esc: value => String(value ?? ""), formModal() {}, localDate() {}
+    }
+  }, { document: { querySelector: () => root } });
+  await module.renderFauna();
+  const grid = elements.get("#fauna-cards");
+  assert.match(grid.innerHTML, /5<\/strong> ativos no total/);
+  assert.equal((grid.innerHTML.match(/data-fauna-group=/g) || []).length, 1);
+  elements.get("#fauna-aquarium").value = "1";
+  elements.get("#fauna-aquarium").onchange();
+  await latestRun;
+  assert.match(grid.innerHTML, /2<\/strong> ativos neste aquário/);
+
+  grid.listeners.click({ target: { closest: () => ({ dataset: { faunaGroup: "0" } }) } });
+  await latestRun;
+  assert.match(detail.innerHTML, /Total: <strong>5/);
+  assert.match(detail.innerHTML, /Azul/);
+  assert.match(detail.innerHTML, /Verde/);
+  assert.match(detail.innerHTML, /data-action="transfer"/);
+  assert.match(detail.innerHTML, /data-action="discharge"/);
+  const changeTab = async tab => {
+    modalClick({ target: { closest: selector => selector === "[data-tab]" ? { dataset: { tab } } : null } });
+    await latestRun;
+  };
+  await changeTab("entradas");
+  assert.match(detail.innerHTML, /2026-01-01/);
+  assert.match(detail.innerHTML, /Unitário: 10 · Total: 50/);
+  assert.match(detail.innerHTML, /data-delete-entry="e"[^>]*disabled/);
+  assert.match(detail.innerHTML, /não representam necessariamente entradas/);
+  await changeTab("movimentacoes");
+  assert.match(detail.innerHTML, /Transferência/);
+  assert.match(detail.innerHTML, /Origem: Azul/);
+  assert.match(detail.innerHTML, /Destino: Verde/);
+  assert.match(detail.innerHTML, /Histórico anterior/);
 });
 
 test("categorias sugerem itens do grupo sem apagar valores existentes", async () => {

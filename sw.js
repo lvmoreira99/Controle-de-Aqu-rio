@@ -1,10 +1,11 @@
-const CACHE = "controle-aquario-v22";
+const CACHE = "controle-aquario-v25";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icons/icon.svg",
   "./css/style.css",
+  "./css/fauna.css",
   "./js/app.js",
   "./js/supabaseClient.js",
   "./js/modules/auth.js",

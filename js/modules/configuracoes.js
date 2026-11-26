@@ -9,6 +9,10 @@ const tables = [
   "aquario_galeria",
   "fauna",
   "fauna_movimentacoes_log",
+  "fauna_grupos",
+  "fauna_saldos",
+  "fauna_entradas",
+  "fauna_movimentos",
   "itens",
   "itens_historico_compras",
   "itens_movimentacoes_log",
@@ -161,7 +165,8 @@ export async function renderConfiguracoes() {
     try {
       reportData = await Promise.all([
         aquariumOptions(),
-        supabase.from("fauna").select("*").order("nome_popular"),
+        supabase.from("fauna_saldos").select("aquario_id,quantidade,grupo_id"),
+        supabase.from("fauna_grupos").select("id,nome_popular,categoria_fauna"),
         supabase.from("itens").select("*").order("nome"),
         supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
         supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
@@ -171,22 +176,23 @@ export async function renderConfiguracoes() {
       reportWindow.close();
       throw error;
     }
-    const [aquariums, faunaResult, itemsResult, measurementsResult, routinesResult, costsResult] = reportData;
-    for (const result of [faunaResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
+    const [aquariums, faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult] = reportData;
+    for (const result of [faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
       if (result.error) {
         reportWindow.close();
         throw result.error;
       }
     }
     const aquariumById = new Map(aquariums.map(item => [item.id, item]));
+    const faunaById = new Map((faunaGroupsResult.data || []).map(item => [item.id, item]));
     const cell = value => `<td>${esc(value ?? "—")}</td>`;
     const aquariumCards = aquariums.map(aquarium => {
       const measurements = (measurementsResult.data || []).find(row => row.aquario_id === aquarium.id);
       return `<section><h2>${esc(aquarium.nome)}</h2><p>${esc(aquarium.categoria_agua)} · ${esc(aquarium.status)} · ${Number(aquarium.litragem_bruta || 0)} L · ${brl(aquarium.custo_aquisicao)}</p>
         <p>Dimensões: ${aquarium.comprimento_cm} × ${aquarium.largura_cm} × ${aquarium.altura_cm} cm · Filtragem: ${esc(aquarium.tipo_filtragem)} · Montagem: ${dateBR(aquarium.data_montagem)}</p>
         <p>Última medição: ${measurements ? new Date(measurements.data_hora).toLocaleString("pt-BR") : "Sem medições"} · Temperatura: ${measurements?.temperatura ?? "—"} °C · pH: ${measurements?.ph ?? "—"}</p>
-        <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade</th><th>Entrada</th></tr></thead><tbody>
-        ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.nome_popular)}${cell(row.categoria_fauna)}${cell(row.quantidade)}${cell(row.tipo_entrada)}</tr>`).join("") || `<tr><td colspan="4">Sem registros.</td></tr>`}</tbody></table>
+        <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade ativa</th></tr></thead><tbody>
+        ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id && Number(row.quantidade) > 0).map(row => `<tr>${cell(faunaById.get(row.grupo_id)?.nome_popular)}${cell(faunaById.get(row.grupo_id)?.categoria_fauna)}${cell(row.quantidade)}</tr>`).join("") || `<tr><td colspan="3">Sem registros.</td></tr>`}</tbody></table>
         <h3>Itens</h3><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Potência</th></tr></thead><tbody>
         ${(itemsResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.nome)}${cell(row.categoria)}${cell(row.status)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
       </section>`;

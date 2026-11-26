@@ -41,6 +41,12 @@ registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
 Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
+- Fauna e Flora mantém o saldo por item e aquário independentemente das entradas. Os cartões mostram indivíduos ativos e seus detalhes têm abas de aquários, entradas e movimentações. Transferências preservam o total; baixas reduzem o saldo da origem.
+- A migration supabase/migrations/20261129010000_fauna_saldos_movimentos.sql preserva os registros antigos e inicializa o novo saldo com os indivíduos ativos. Os registros e eventos anteriores são identificados como legado, pois divisões antigas podem parecer entradas e suas quantidades nem sempre representam a movimentação real.
+- A migration supabase/migrations/20261129020000_fauna_legado_sem_log.sql impede que a transferência de registros arquivados na exclusão de um aquário gere eventos legados duplicados.
+- Após uma transferência ou baixa, a quantidade e a exclusão das entradas já existentes no item são bloqueadas preventivamente, pois o saldo não é vinculado a compras específicas. Suas datas e valores continuam editáveis; entradas posteriores podem ser ajustadas ou excluídas até nova movimentação.
+- A exclusão de um cartão remove permanentemente seus saldos e histórico. A opção de transferir mantém o cartão. Fotos ainda referenciadas são preservadas.
+- O financeiro considera o custo dos registros antigos e das novas entradas. As novas entradas permanecem associadas ao aquário de aquisição mesmo após transferências.
 - Itens podem ser classificados em sete grupos, identificados por ícones na seleção ao criar um item, com categorias sugeridas ou preenchidas livremente. Registros anteriores continuam sem grupo até serem editados. A listagem oferece filtros, ordenação e visualização em lista ou grade. O formulário organiza os campos existentes em quatro etapas e permite selecionar e filtrar múltiplas classificações de controle.
 - Nos sete grupos, selecione ou digite a categoria e depois escolha ou digite o item sugerido. Ao clicar nos campos, todas as sugestões são exibidas; ao digitar, são filtradas. O item é salvo no campo de subcategoria existente; o nome continua identificando o registro.
 - Os seletores pesquisáveis de aquário nos formulários também exibem todas as opções ao clicar e filtram ao digitar; somente aquários da lista podem ser selecionados.

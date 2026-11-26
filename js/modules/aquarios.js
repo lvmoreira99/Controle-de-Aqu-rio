@@ -47,7 +47,7 @@ export async function renderAquarios() {
   const load = async () => {
     const [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult] = await Promise.all([
       supabase.from("aquarios").select("*").order("nome", { ascending: true }),
-      supabase.from("fauna").select("aquario_id,quantidade,status"),
+      supabase.from("fauna_saldos").select("aquario_id,quantidade"),
       supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
       supabase.from("itens").select("aquario_id,nome,potencia_watts,horas_uso_dia")
         .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
@@ -65,7 +65,7 @@ export async function renderAquarios() {
     }
     const tariff = Number(settingsResult.data?.tarifa_kwh ?? 0.9);
     summaries = new Map(aquariums.map(aquarium => {
-      const activeFauna = (faunaResult.data || []).filter(row => row.aquario_id === aquarium.id && row.status === "ativo")
+      const activeFauna = (faunaResult.data || []).filter(row => row.aquario_id === aquarium.id)
         .reduce((sum, row) => sum + Number(row.quantidade), 0);
       const aquariumItems = (itemsResult.data || []).filter(row => row.aquario_id === aquarium.id);
       const energyKwh = aquariumItems.reduce((sum, item) =>
@@ -428,6 +428,7 @@ export async function renderAquarios() {
       button.disabled = true;
       try {
         const paths = [];
+        const faunaPaths = [];
         if (aquarium.foto_capa_path) paths.push(aquarium.foto_capa_path);
         const gallery = await supabase.from("aquario_galeria").select("storage_path").eq("aquario_id", aquarium.id);
         if (gallery.error) throw gallery.error;
@@ -439,7 +440,7 @@ export async function renderAquarios() {
           ]);
           if (fauna.error) throw fauna.error;
           if (items.error) throw items.error;
-          paths.push(...(fauna.data || []).map(row => row.storage_path).filter(Boolean));
+          faunaPaths.push(...(fauna.data || []).map(row => row.storage_path).filter(Boolean));
           paths.push(...(items.data || []).map(row => row.storage_path).filter(Boolean));
         }
 
@@ -449,6 +450,14 @@ export async function renderAquarios() {
         });
         if (error) throw error;
         container.remove();
+        for (const path of new Set(faunaPaths)) {
+          const references = await Promise.all([
+            supabase.from("fauna_grupos").select("id").eq("storage_path", path).limit(1),
+            supabase.from("fauna").select("id").eq("storage_path", path).limit(1)
+          ]);
+          for (const reference of references) if (reference.error) throw reference.error;
+          if (references.every(reference => !reference.data.length)) paths.push(path);
+        }
         if (paths.length) {
           const { error: storageError } = await supabase.storage.from(BUCKET).remove([...new Set(paths)]);
           if (storageError) {
