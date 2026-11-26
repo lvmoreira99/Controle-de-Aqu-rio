@@ -29,13 +29,24 @@ export async function renderConfiguracoes() {
   if (settingsResult.error) throw settingsResult.error;
   const profile = profileResult.data;
   const settings = settingsResult.data || { tarifa_kwh: 0.9, moeda: "BRL" };
+  const maskPhone = input => {
+    const digits = input.value.replace(/\D/g, "").slice(0, 11);
+    if (digits.length <= 2) {
+      input.value = digits ? `(${digits}` : "";
+    } else {
+      const number = digits.slice(2);
+      input.value = number.length > 4
+        ? `(${digits.slice(0, 2)}) ${number.slice(0, -4)}-${number.slice(-4)}`
+        : `(${digits.slice(0, 2)}) ${number}`;
+    }
+  };
 
   root.innerHTML = `<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h1>Configurações</h1>
     <p class="muted">Gerencie seu perfil, tarifa de energia, exportações e privacidade.</p></div></div>
     <section class="card section-card"><h2>Perfil</h2><form id="profile-form" class="formgrid">
       <label class="field"><span>Nome</span><input name="nome" required maxlength="120" value="${esc(profile.nome)}"></label>
       <label class="field"><span>E-mail</span><input type="email" value="${esc(profile.email)}" readonly></label>
-      <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="30" value="${esc(profile.telefone || "")}"></label>
+      <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="18" value="${esc(profile.telefone || "")}"></label>
       <div class="field"><span>Conta</span><input value="${esc(profile.status_conta)}" readonly></div>
       <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
     </form></section>
@@ -49,6 +60,10 @@ export async function renderConfiguracoes() {
     <section class="card dangerzone section-card"><h2>Zona de perigo</h2><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
       <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>`;
 
+  const phoneInput = root.querySelector('[name="telefone"]');
+  phoneInput.addEventListener("input", () => maskPhone(phoneInput));
+  maskPhone(phoneInput);
+
   root.querySelector("#profile-form").onsubmit = event => {
     event.preventDefault();
     return run(async () => {
@@ -58,6 +73,10 @@ export async function renderConfiguracoes() {
         telefone: String(formData.get("telefone") || "").trim()
       };
       if (!payload.nome || !payload.telefone) throw new Error("Preencha nome e telefone.");
+      const phoneDigits = payload.telefone.replace(/\D/g, "");
+      if (phoneDigits.length < 10 || phoneDigits.length > 11) {
+        throw new Error("Informe um telefone brasileiro válido com DDD.");
+      }
       const { error } = await supabase.from("profiles").update(payload).eq("id", state.user.id);
       if (error) throw error;
       state.profile = { ...profile, ...payload };
@@ -130,20 +149,30 @@ export async function renderConfiguracoes() {
   });
 
   root.querySelector("#technical-sheet").onclick = () => run(async () => {
-    const [aquariums, faunaResult, itemsResult, measurementsResult, routinesResult, costsResult] = await Promise.all([
-      aquariumOptions(),
-      supabase.from("fauna").select("*").order("nome_popular"),
-      supabase.from("itens").select("*").order("nome"),
-      supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-      supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
-      supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false })
-    ]);
-    for (const result of [faunaResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
-      if (result.error) throw result.error;
-    }
-    const aquariumById = new Map(aquariums.map(item => [item.id, item]));
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) throw new Error("O navegador bloqueou a ficha. Permita janelas pop-up e tente novamente.");
+    let reportData;
+    try {
+      reportData = await Promise.all([
+        aquariumOptions(),
+        supabase.from("fauna").select("*").order("nome_popular"),
+        supabase.from("itens").select("*").order("nome"),
+        supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
+        supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
+        supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false })
+      ]);
+    } catch (error) {
+      reportWindow.close();
+      throw error;
+    }
+    const [aquariums, faunaResult, itemsResult, measurementsResult, routinesResult, costsResult] = reportData;
+    for (const result of [faunaResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
+      if (result.error) {
+        reportWindow.close();
+        throw result.error;
+      }
+    }
+    const aquariumById = new Map(aquariums.map(item => [item.id, item]));
     const cell = value => `<td>${esc(value ?? "—")}</td>`;
     const aquariumCards = aquariums.map(aquarium => {
       const measurements = (measurementsResult.data || []).find(row => row.aquario_id === aquarium.id);

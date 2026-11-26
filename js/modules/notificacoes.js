@@ -1,10 +1,11 @@
-import { supabase, VAPID_PUBLIC_KEY } from "../supabaseClient.js";
+import { supabase, SUPABASE_URL } from "../supabaseClient.js";
 import { modal, state, toast } from "../app.js";
 import { dateBR, esc, localDate } from "./shared.js";
 
 let refreshTimer;
 let knownNotificationIds = new Set();
 let hasLoaded = false;
+let vapidPublicKey;
 
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
@@ -137,7 +138,14 @@ async function setPushSubscription(enabled, button) {
     return;
   }
 
-  if (!VAPID_PUBLIC_KEY) throw new Error("A chave pública de notificações ainda não está configurada.");
+  if (!vapidPublicKey) {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/dispatch-push`);
+    const configuration = await response.json();
+    if (!response.ok || typeof configuration.publicKey !== "string") {
+      throw new Error(configuration.error || "As notificações push ainda não estão configuradas.");
+    }
+    vapidPublicKey = configuration.publicKey;
+  }
   const permission = Notification.permission === "default"
     ? await Notification.requestPermission()
     : Notification.permission;
@@ -145,7 +153,10 @@ async function setPushSubscription(enabled, button) {
 
   const subscription = existing || await registration.pushManager.subscribe({
     userVisibleOnly: true,
-    applicationServerKey: Uint8Array.from(atob(VAPID_PUBLIC_KEY.replace(/-/g, "+").replace(/_/g, "/")), character => character.charCodeAt(0))
+    applicationServerKey: Uint8Array.from(
+      atob(vapidPublicKey.replace(/-/g, "+").replace(/_/g, "/")),
+      character => character.charCodeAt(0)
+    )
   });
   const keys = subscription.toJSON().keys;
   if (!keys?.p256dh || !keys.auth) throw new Error("O navegador não forneceu as chaves da assinatura push.");
@@ -168,8 +179,8 @@ async function openNotificationCenter() {
   const data = await refreshBell({ showNewToast: false });
   const hasPush = "serviceWorker" in navigator && "PushManager" in window;
   const body = `<p class="muted">Avisos atuais de parâmetros, estoque e manutenção, além do histórico de alertas.</p>
-    ${hasPush ? `<div class="push-controls"><button class="btn" id="push-toggle" data-enabled="false" ${VAPID_PUBLIC_KEY ? "" : "disabled"}>Ativar push neste dispositivo</button>
-      <span class="muted">${VAPID_PUBLIC_KEY ? "Push exige permissão do navegador e conexão segura (HTTPS)." : "Push ainda precisa ser configurado pelo responsável do projeto."}</span></div>` : ""}
+    ${hasPush ? `<div class="push-controls"><button class="btn" id="push-toggle" data-enabled="false">Ativar push neste dispositivo</button>
+      <span class="muted">Push exige configuração do servidor, permissão do navegador e conexão segura (HTTPS).</span></div>` : ""}
     <div class="notification-list">
       ${data.alerts.map(alertCard).join("")}
       ${data.notifications.map(notificationCard).join("")}

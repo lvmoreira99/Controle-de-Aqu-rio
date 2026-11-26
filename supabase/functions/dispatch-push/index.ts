@@ -20,13 +20,29 @@ const allowedPushHosts = [
   "notify.windows.com"
 ];
 
+const corsHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-aquamanager-webhook-secret"
+};
+
 const json = (body: object, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" }
+    headers: { ...corsHeaders, "content-type": "application/json" }
   });
 
 Deno.serve(async request => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
+  if (request.method === "GET") {
+    const publicKey = Deno.env.get("VAPID_PUBLIC_KEY");
+    if (!publicKey) return json({ error: "Push is not configured." }, 503);
+    return json({ publicKey });
+  }
+
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const expectedSecret = Deno.env.get("PUSH_WEBHOOK_SECRET");

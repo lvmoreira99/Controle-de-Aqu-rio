@@ -26,13 +26,14 @@ MIGRATION E CICLAGEM
 
 NOTIFICAÇÕES PUSH (CONFIGURAÇÃO OPCIONAL)
 As notificações persistentes e o sininho funcionam após a migration. Push também exige HTTPS, permissão do navegador e configuração dos segredos:
-1. Gere um par VAPID em ambiente local confiável (por exemplo, `npx web-push generate-vapid-keys`). Não publique a chave privada.
-2. Configure VAPID_PUBLIC_KEY em js/supabaseClient.js.
-3. Implante supabase/functions/dispatch-push como Edge Function com JWT desativado; a função valida um segredo webhook próprio.
-4. Cadastre VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (por exemplo, `mailto:seu-email`) e PUSH_WEBHOOK_SECRET nos segredos da Edge Function.
-5. Cadastre o mesmo PUSH_WEBHOOK_SECRET no Supabase Vault com o nome aquamanager_push_webhook_secret, usado pelo trigger PostgreSQL.
+1. Gere os valores localmente com `powershell -ExecutionPolicy Bypass -File .\scripts\generate-push-secrets.ps1 -VapidSubject "mailto:seu-email"` (ou use um URL HTTPS seu como subject). O arquivo é salvo em `%USERPROFILE%`, fora do repositório.
+2. No Supabase > Edge Functions > Secrets, cadastre VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT e PUSH_WEBHOOK_SECRET com os valores gerados.
+3. No Supabase Vault, cadastre novamente PUSH_WEBHOOK_SECRET com o nome aquamanager_push_webhook_secret; o trigger PostgreSQL usa este mesmo segredo para chamar a função.
+4. A função dispatch-push já está implantada com JWT desativado e autenticação por segredo; a chave pública VAPID é entregue pelo próprio endpoint público da função.
+5. Teste ativando push no app em HTTPS e confirme que uma notificação persistente de teste chega ao dispositivo. Não use dados reais para testar o ciclo.
 - A migration registra avisos no log do PostgreSQL e mantém a notificação persistente caso o segredo de webhook ainda não tenha sido configurado; o envio push só ocorre quando toda a configuração estiver pronta.
 - Assinaturas push não são exportadas no backup, pois contêm endpoints e chaves criptográficas vinculados aos dispositivos. Elas podem ser recriadas no navegador.
+- Após configurar os valores, remova o arquivo JSON gerado de forma segura. Nunca o envie por chat, e-mail ou commit.
 
 VALIDAÇÕES E DADOS
 - Valores monetários usam BRL; datas são exibidas em pt-BR.
