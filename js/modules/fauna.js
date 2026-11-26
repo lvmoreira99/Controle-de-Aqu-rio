@@ -130,15 +130,13 @@ export async function renderFauna() {
       onSave: async (values, record, modalRoot) => {
         const quantity = Number(values.quantidade);
         const total = Number(values.custo_total ?? 0);
-        const enteredUnitCost = values.custo_unitario !== null && Number(values.custo_unitario) > 0;
+        const enteredUnitCost = values.custo_unitario !== null;
         let unit = enteredUnitCost ? Number(values.custo_unitario) : 0;
-        if (!enteredUnitCost && total > 0) unit = Number((total / quantity).toFixed(2));
-        const calculatedTotal = total > 0 && (!enteredUnitCost || total !== Number((quantity * unit).toFixed(2)))
-          ? total
-          : Number((quantity * unit).toFixed(2));
+        if (!enteredUnitCost && values.custo_total !== null) unit = Number((total / quantity).toFixed(2));
+        const calculatedTotal = values.custo_total !== null ? total : Number((quantity * unit).toFixed(2));
         const data = {
           ...values,
-          quantidade,
+          quantidade: quantity,
           custo_unitario: unit,
           custo_total: calculatedTotal,
           foto_url: record.foto_url || null,

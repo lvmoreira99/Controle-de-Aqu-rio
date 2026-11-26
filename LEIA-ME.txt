@@ -11,17 +11,19 @@ SUPABASE
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
 - Configure os provedores de e-mail/senha e Google OAuth no projeto Supabase, incluindo as URLs de redirecionamento da hospedagem.
 - O Storage aquamanager-media é privado. Imagens são enviadas sob a pasta do usuário e exibidas por URLs assinadas.
-- O banco já existia antes do versionamento de migrations. schema.sql explica essa limitação; ele não é um dump para instalação do zero.
+- O banco já existia antes do versionamento de migrations. schema.sql é um snapshot gerado dos catálogos do banco existente, sem registros pessoais, arquivos ou configurações de Auth. Ele inclui tabelas, constraints, funções, triggers, índices, permissões, RLS, bucket e job de ciclagem.
+- O snapshot é destinado a um projeto Supabase vazio e já incorpora as migrations existentes; não o execute no banco atual nem reaplique essas migrations após instalá-lo. Sua instalação em um projeto vazio ainda não foi testada.
 - A migration incremental está em supabase/migrations/20261125193000_aquamanager_cycle_notifications_and_integrity.sql. Ela ajusta as regras de fauna e filtragem, remove descricao_filtragem, adiciona custo_aquisicao aos aquários, integra dimensões de itens, cria notificações/push, índices e exclusão segura de aquário, e agenda a verificação de ciclagem.
 - A migration supabase/migrations/20261125230800_rls_auth_uid_initplans.sql indexa o vínculo de notificações e atualiza as chamadas de auth.uid() nas políticas RLS para evitar reavaliação por linha, sem alterar os escopos de acesso.
 - A migration supabase/migrations/20261126010000_in_app_notifications_only.sql desativa o envio push removendo o trigger de despacho. A tabela de assinaturas e a função antiga são preservadas, mas não são utilizadas.
+- A migration supabase/migrations/20261126011500_fix_related_owner_trigger.sql corrige o gatilho de verificação de proprietário compartilhado pelos registros vinculados.
 - O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
 - A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
 MIGRATION E CICLAGEM
 - Aplique a migration pelo fluxo de migrations do Supabase. Ela pressupõe o schema preexistente verificado e não deve ser usada em um banco vazio.
 - O SQL inclui conversões e validações para preservar dados: aborta se encontrar valores de fauna sem mapeamento e cria o custo dos aquários com valor inicial zero.
-- A rotina de ciclagem depende das extensões pg_cron e pg_net. O script agenda o job aquamanager-complete-cycling-daily.
+- A migration histórica instala pg_cron e pg_net. A rotina de ciclagem depende de pg_cron e está agendada no job aquamanager-complete-cycling-daily.
 - Ao excluir um aquário, a interface permite escolher exclusão direta ou transferência de fauna e itens para outro aquário. Parâmetros/faixas e demais dados ligados à origem não são migrados.
 
 NOTIFICAÇÕES NO APLICATIVO
@@ -32,6 +34,7 @@ registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
 Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
+- O teste SQL em supabase/tests/related_owner.sql verifica cadastros e bloqueios de vínculos entre usuários. Execute-o no editor SQL com as permissões necessárias; os registros temporários são revertidos.
 - Valores monetários usam BRL; datas são exibidas em pt-BR.
 - Os relatórios JSON/CSV leem apenas tabelas autorizadas pela RLS. Os CSVs são separados por tabela, usam “;” e BOM UTF-8.
 - A ficha técnica abre uma página própria para impressão/Salvar como PDF.

@@ -180,8 +180,13 @@ export async function renderAquarios() {
       },
       onSave: async (values, original, modalRoot) => {
         const data = { ...values };
-        data.tipo = data.categoria_agua === "doce" ? "doce_comunitario" : "marinho_fish_only";
-        data.foto_capa_url = null;
+        if (aquarium?.categoria_agua === "salobro" && data.categoria_agua === "marinho") {
+          data.categoria_agua = "salobro";
+        }
+        data.tipo = aquarium && data.categoria_agua === aquarium.categoria_agua
+          ? aquarium.tipo
+          : (data.categoria_agua === "doce" ? "doce_comunitario" : "marinho_fish_only");
+        data.foto_capa_url = original.foto_capa_url || null;
         data.foto_capa_path = original.foto_capa_path || null;
         const file = modalRoot.querySelector("#aquarium-cover-file").files[0];
         let uploadedPath;
@@ -189,6 +194,7 @@ export async function renderAquarios() {
           const uploaded = await uploadMedia(file, "aquarios");
           uploadedPath = uploaded.path;
           data.foto_capa_path = uploaded.path;
+          data.foto_capa_url = null;
         }
 
         const result = original.id

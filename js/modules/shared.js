@@ -138,6 +138,8 @@ export async function formModal({
 
     try {
       await run(() => onSave(values, record, container));
+    } catch {
+      // run() already reports the error to the user.
     } finally {
       if (button.isConnected) {
         button.disabled = false;
