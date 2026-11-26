@@ -58,6 +58,13 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .checkbox-field{display:flex;align-items:center;gap:9px;min-height:44px}
 .checkbox-field input{width:auto;accent-color:var(--cyan)}
 .searchable-field input[list]{width:100%}
+.item-suggestion-field{position:relative}
+.item-suggestions{position:absolute;z-index:5;top:100%;left:0;right:0;max-height:210px;overflow:auto;background:#102231;border:1px solid #345065;border-radius:10px;box-shadow:0 10px 24px #0008}
+.item-suggestions[hidden]{display:none}
+.item-suggestions [role="option"],.item-suggestions-empty{padding:10px 12px}
+.item-suggestions [role="option"]{cursor:pointer}
+.item-suggestions [role="option"]:hover,.item-suggestions [aria-selected="true"]{background:#173e4c}
+.item-suggestions-empty{color:var(--muted);font-size:.85rem}
 .searchable-field input[type="search"]::-webkit-search-cancel-button{filter:invert(1)}
 .section-card{margin-top:16px;padding:20px}
 .section-card h2{font:700 1.1rem Manrope;margin:0 0 12px}

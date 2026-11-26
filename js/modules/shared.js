@@ -9,6 +9,110 @@ export const esc = value => String(value ?? "").replace(/[&<>"']/g, character =>
   "'": "&#39;"
 }[character]));
 
+export const normalizeSuggestion = value => (value || "").trim().toLocaleLowerCase("pt-BR")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+export function createSuggestionList(input, emptyMessage = "Nenhuma sugestão. Você pode digitar outra opção.") {
+  const list = document.createElement("div");
+  list.id = `${input.id}-suggestions`;
+  list.className = "item-suggestions";
+  list.hidden = true;
+  list.setAttribute("role", "listbox");
+  input.closest(".field").classList.add("item-suggestion-field");
+  input.after(list);
+  let options = [];
+  let visible = [];
+  let active = -1;
+  let enabled = true;
+
+  const close = () => {
+    list.hidden = true;
+    active = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const render = (filter = "") => {
+    if (!enabled || input.disabled) return;
+    const query = normalizeSuggestion(filter);
+    visible = options.filter(option => normalizeSuggestion(option).includes(query));
+    active = -1;
+    list.innerHTML = visible.length
+      ? visible.map((option, index) => `<div role="option" id="${esc(list.id)}-${index}" data-option-index="${index}" aria-selected="false">${esc(option)}</div>`).join("")
+      : `<div class="item-suggestions-empty">${esc(emptyMessage)}</div>`;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    input.removeAttribute("aria-activedescendant");
+  };
+  const select = index => {
+    if (index < 0 || index >= visible.length) return;
+    input.value = visible[index];
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    close();
+  };
+  input.setAttribute("autocomplete", "off");
+  input.addEventListener("focus", () => render());
+  input.addEventListener("click", () => {
+    render();
+    input.select();
+  });
+  input.addEventListener("input", () => render(input.value));
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", event => {
+    if (!enabled) return;
+    if (event.key === "Escape") {
+      if (!list.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) render();
+      if (!visible.length) return;
+      active = event.key === "ArrowDown"
+        ? Math.min(active + 1, visible.length - 1)
+        : active < 0 ? visible.length - 1 : Math.max(active - 1, 0);
+      list.querySelectorAll('[role="option"]').forEach((option, index) => {
+        option.setAttribute("aria-selected", String(index === active));
+        if (index === active) option.scrollIntoView({ block: "nearest" });
+      });
+      input.setAttribute("aria-activedescendant", `${list.id}-${active}`);
+    } else if (event.key === "Enter" && !list.hidden && active >= 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      select(active);
+    }
+  });
+  list.addEventListener("mousedown", event => event.preventDefault());
+  list.addEventListener("click", event => {
+    const option = event.target.closest("[data-option-index]");
+    if (option) select(Number(option.dataset.optionIndex));
+  });
+
+  const setEnabled = value => {
+    enabled = value;
+    close();
+    if (enabled) {
+      input.setAttribute("role", "combobox");
+      input.setAttribute("aria-autocomplete", "list");
+      input.setAttribute("aria-controls", list.id);
+    } else {
+      input.removeAttribute("role");
+      input.removeAttribute("aria-autocomplete");
+      input.removeAttribute("aria-controls");
+    }
+  };
+  setEnabled(true);
+  return {
+    setEnabled,
+    setOptions(values) {
+      options = values;
+      if (!list.hidden) render(input.value);
+    }
+  };
+}
+
 export const localDate = (date = new Date()) => {
   const offset = date.getTimezoneOffset() * 60000;
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
@@ -101,15 +205,13 @@ function fieldMarkup(field, record, modalId) {
 
   if (field.type === "search-select") {
     const options = field.options || [];
-    const listId = `${modalId}-${field.name}-options`;
     const selected = options.find(option => String(option.value) === String(value));
     return `<div class="field${layout} searchable-field">
       ${label}
-      <input id="${modalId}-${field.name}" type="search" list="${listId}" autocomplete="off"
+      <input id="${modalId}-${field.name}" type="search" autocomplete="off"
         value="${esc(selected?.label || "")}" placeholder="${esc(field.placeholder || "Digite para pesquisar...")}" ${required}
         data-search-select="${field.name}">
       <input type="hidden" name="${field.name}" value="${esc(value)}">
-      <datalist id="${listId}">${options.map(option => `<option value="${esc(option.label)}"></option>`).join("")}</datalist>
     </div>`;
   }
 
@@ -165,6 +267,8 @@ export async function formModal({
   container.querySelectorAll("[data-search-select]").forEach(input => {
     const field = preparedFields.find(item => item.name === input.dataset.searchSelect);
     const hidden = form.elements.namedItem(field.name);
+    const suggestions = createSuggestionList(input, "Nenhuma opção encontrada.");
+    suggestions.setOptions((field.options || []).map(option => option.label));
     const sync = () => {
       const option = (field.options || []).find(item => item.label.toLocaleLowerCase("pt-BR") === input.value.trim().toLocaleLowerCase("pt-BR"));
       hidden.value = option?.value || "";

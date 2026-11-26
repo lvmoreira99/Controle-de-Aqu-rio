@@ -1,6 +1,6 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, setAquariumContext, state, toast } from "../app.js";
-import { aquariumOptions, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachImagePreview, brl, createSuggestionList, dateBR, esc, formModal, localDate, normalizeSuggestion } from "./shared.js";
 import { openPatrimonio } from "./patrimonio.js";
 
 const categories = [
@@ -11,14 +11,92 @@ const categories = [
   { value: "substrato_midia", label: "Substrato & mídias" },
   { value: "consumivel", label: "Consumível" }
 ];
+const equipmentItems = {
+  "Filtragem e tratamento": [
+    "Filtro sump", "Filtro canister", "Filtro hang-on", "Skimmer", "Filtro UV",
+    "Reator de cálcio", "Reator de fosfato", "Reator de biopellets", "Gerador de ozônio"
+  ],
+  "Circulação e oxigenação": [
+    "Bomba de recalque", "Wave maker", "Compressor de ar", "Oxigenador"
+  ],
+  "Controle térmico": [
+    "Termostato", "Aquecedor", "Chiller", "Cooler", "Ventoinha", "Controlador de temperatura"
+  ],
+  "Iluminação": [
+    "Luminária LED", "Lâmpada tubular", "Timer", "Controlador de fotoperíodo"
+  ],
+  "Automação": [
+    "Controlador", "Sensor de nível", "Repositor automático de água doce", "Bomba dosadora"
+  ],
+  "Sistemas de CO₂": [
+    "Cilindro de CO₂", "Válvula reguladora", "Solenoide", "Difusor", "Acessório de injeção"
+  ]
+};
+const hardscapeItems = {
+  "Substratos inertes": [
+    "Areia de quartzo", "Areia de duna", "Areia fina", "Areia para filtro de piscina",
+    "Cascalho de rio", "Basalto", "Seixos rolados"
+  ],
+  "Substratos tamponadores": [
+    "Aragonita", "Dolomita", "Cascalho de coral moído", "Samoa Pink"
+  ],
+  "Substratos férteis": [
+    "Solos férteis industrializados", "Amazônia", "Aquasolo", "Húmus tratado", "Laterita"
+  ],
+  "Complementos de substrato": ["Cápsulas fertilizantes", "Root Tabs"],
+  "Troncos e raízes": ["Aroeira", "Red Moor", "Driftwood", "Outras raízes"],
+  "Rochas naturais": ["Dragon Stone", "Seiryu", "Sansibar", "Rocha viva", "Rocha base marinha"],
+  "Elementos naturais complementares": ["Folhas de amendoeira", "Catappa", "Outras folhas secas"],
+  "Decoração artificial": ["Enfeites de resina", "Plantas artificiais", "Fundos e pôsteres", "Tocas de cerâmica"]
+};
+const filterItems = {
+  "Mecânicas": ["Perlon", "Lã acrílica", "Esponjas filtrantes", "Meias filtrantes (filter bags)"],
+  "Biológicas": ["Cerâmicas porosas", "Vidro sinterizado", "Siporax", "Matrix", "K1", "Bioballs"],
+  "Químicas": ["Carvão ativado", "Purigen", "Resinas removedoras de fosfato e silicato", "Zeólita"]
+};
+const testingItems = {
+  "Testes básicos": ["pH", "Amônia", "Nitrito", "Nitrato", "Cloro"],
+  "Testes para plantados": ["Ferro", "Fosfato", "Potássio", "GH", "KH", "Indicadores de CO₂ (Drop Checker)"],
+  "Testes para marinhos": ["Salinidade", "Densidade", "Reserva alcalina", "Cálcio", "Magnésio", "Silicato"],
+  "Instrumentos": ["Termômetros de vidro", "Termômetros digitais", "Densímetros", "Refratômetros", "Medidores de TDS", "Medidores de condutividade", "Medidores de pH"]
+};
+const chemicalItems = {
+  "Tratamento de água": ["Anticloro", "Condicionadores", "Clarificantes", "Algicidas"],
+  "Biologia": ["Aceleradores biológicos", "Bactérias nitrificantes", "Fontes de carbono"],
+  "Sais e tamponadores": ["Sal sintético marinho", "Sais para ciclídeos", "Sais para kinguios", "Buffers", "Reguladores de pH/KH"],
+  "Fertilizantes para plantados": ["Carbono líquido", "Fertilizantes NPK", "Ferro", "Micronutrientes"],
+  "Suplementos marinhos": ["Cálcio", "Magnésio", "Reserva alcalina", "Iodo", "Estrôncio", "Aminoácidos"],
+  "Farmácia e quarentena": ["Bactericidas", "Fungicidas", "Antiparasitários", "Azul de metileno", "Labcon Ictio", "Melafix", "Sal grosso sem iodo"]
+};
+const foodItems = {
+  "Rações secas": ["Flocos", "Grânulos", "Pellets flutuantes", "Pellets de fundo", "Pastilhas para cascudos", "Pastilhas para coridoras", "Nori"],
+  "Alimentação de corais": ["Reef Roids", "Rações em pó", "Fitoplâncton", "Zooplâncton"],
+  "Alimentos vivos": ["Artêmia salina", "Enquitréias", "Náuplios"],
+  "Alimentos congelados": ["Bloodworms", "Patês congelados", "Outros alimentos congelados"]
+};
+const maintenanceItems = {
+  "Limpeza": ["Limpador magnético", "Raspador de lâmina", "Escovas para mangueiras", "Escovas para bombas"],
+  "Troca parcial de água": ["Sifões", "Baldes", "Galões", "Mangueiras de nível", "Bombas de transferência"],
+  "Manuseio e poda": ["Redes", "Puçás", "Pinças retas", "Pinças curvas", "Tesouras", "Espátulas para substrato"],
+  "Fixação e montagem": ["Cola de cianoacrilato em gel", "Durepoxi aquático", "Materiais de fixação", "Silicone"]
+};
+const itemSuggestionsByGroup = {
+  equipamentos: equipmentItems,
+  hardscape_substratos: hardscapeItems,
+  midias_filtrantes: filterItems,
+  testes_medicao: testingItems,
+  quimicos_suplementos: chemicalItems,
+  alimentacao: foodItems,
+  ferramentas_manutencao: maintenanceItems
+};
 const groups = [
-  { value: "equipamentos", label: "Equipamentos", icon: "fa-plug", categories: ["Filtragem e tratamento", "Circulação e oxigenação", "Controle térmico", "Iluminação", "Automação", "Sistemas de CO₂"] },
-  { value: "hardscape_substratos", label: "Hardscape e substratos", icon: "fa-mountain", categories: ["Substratos inertes", "Substratos tamponadores", "Substratos férteis", "Complementos de substrato", "Troncos e raízes", "Rochas naturais", "Elementos naturais complementares", "Decoração artificial"] },
-  { value: "midias_filtrantes", label: "Mídias filtrantes", icon: "fa-filter", categories: ["Mecânicas", "Biológicas", "Químicas"] },
-  { value: "testes_medicao", label: "Testes e medição", icon: "fa-vial", categories: ["Testes básicos", "Testes para plantados", "Testes marinhos", "Instrumentos"] },
-  { value: "quimicos_suplementos", label: "Químicos e suplementos", icon: "fa-flask", categories: ["Tratamento de água", "Biologia", "Sais e tamponadores", "Fertilizantes para plantados", "Suplementos marinhos", "Farmácia e quarentena"] },
-  { value: "alimentacao", label: "Alimentação", icon: "fa-fish", categories: ["Rações secas", "Alimentação de corais", "Alimentos vivos", "Alimentos congelados"] },
-  { value: "ferramentas_manutencao", label: "Ferramentas e manutenção", icon: "fa-screwdriver-wrench", categories: ["Limpeza", "Troca parcial de água", "Manuseio e poda", "Fixação e montagem"] }
+  { value: "equipamentos", label: "Equipamentos", icon: "fa-plug", categories: Object.keys(equipmentItems) },
+  { value: "hardscape_substratos", label: "Hardscape e substratos", icon: "fa-mountain", categories: Object.keys(hardscapeItems) },
+  { value: "midias_filtrantes", label: "Filtrantes", icon: "fa-filter", categories: Object.keys(filterItems) },
+  { value: "testes_medicao", label: "Testes e medição", icon: "fa-vial", categories: Object.keys(testingItems) },
+  { value: "quimicos_suplementos", label: "Químicos e condicionadores", icon: "fa-flask", categories: Object.keys(chemicalItems) },
+  { value: "alimentacao", label: "Alimentação", icon: "fa-fish", categories: Object.keys(foodItems) },
+  { value: "ferramentas_manutencao", label: "Ferramentas e manutenção", icon: "fa-screwdriver-wrench", categories: Object.keys(maintenanceItems) }
 ];
 const statuses = [
   { value: "em_uso", label: "Em uso" },
@@ -35,6 +113,46 @@ const controlTypes = [
   { value: "ferramenta", label: "Ferramenta / utensílio" },
   { value: "instrumento", label: "Instrumento de medição" }
 ];
+
+export function configureItemSuggestions(groupInput, categoryInput, itemInput, items) {
+  const categoryList = createSuggestionList(categoryInput);
+  const itemList = createSuggestionList(itemInput);
+  const itemLabel = itemInput.closest(".field").querySelector("label");
+
+  const updateItems = () => {
+    const groupItems = itemSuggestionsByGroup[groupInput.value];
+    const category = normalizeSuggestion(categoryInput.value);
+    itemLabel.textContent = groupItems ? "Item" : "Subcategoria";
+    itemInput.placeholder = groupItems
+      ? category ? "Escolha ou digite um item" : "Selecione uma categoria primeiro"
+      : "";
+    itemInput.readOnly = Boolean(groupItems) && !category;
+    itemList.setEnabled(Boolean(groupItems) && Boolean(category));
+    if (!groupItems) {
+      itemList.setOptions([]);
+      return;
+    }
+    const catalogCategory = groupInput.value === "testes_medicao" && category === "testes marinhos"
+      ? "testes para marinhos" : category;
+    const matchingCategory = Object.keys(groupItems).find(name => normalizeSuggestion(name) === catalogCategory);
+    const savedItems = items.filter(item => item.grupo_item === groupInput.value &&
+      normalizeSuggestion(item.categoria_item) === category).map(item => item.subcategoria_item).filter(Boolean);
+    const suggestions = [...new Set([...(groupItems[matchingCategory] || []), ...savedItems])];
+    itemList.setOptions(suggestions);
+  };
+  const updateCategories = () => {
+    const group = groups.find(option => option.value === groupInput.value);
+    const suggestions = [...new Set([...(group?.categories || []), ...items
+      .filter(item => item.grupo_item === groupInput.value)
+      .map(item => item.categoria_item).filter(Boolean)])];
+    categoryList.setOptions(suggestions);
+    updateItems();
+  };
+  groupInput.addEventListener("change", updateCategories);
+  categoryInput.addEventListener("input", updateItems);
+  categoryInput.addEventListener("change", updateItems);
+  updateCategories();
+}
 
 export async function renderItens() {
   const root = document.querySelector("#view");
@@ -86,11 +204,13 @@ export async function renderItens() {
     const category = categoryFilter.value;
     const subcategoryFilter = root.querySelector("#item-subcategory");
     const selectedSubcategory = subcategoryFilter.value;
+    const hasItemSuggestions = Boolean(itemSuggestionsByGroup[group]);
+    subcategoryFilter.setAttribute("aria-label", hasItemSuggestions ? "Filtrar por item" : "Filtrar por subcategoria");
     const subcategories = [...new Set(items.filter(item =>
       (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
       (!category || categoryLabel(item) === category)).map(item => item.subcategoria_item).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
-    subcategoryFilter.innerHTML = `<option value="">Todas as subcategorias</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
+    subcategoryFilter.innerHTML = `<option value="">${hasItemSuggestions ? "Todos os itens" : "Todas as subcategorias"}</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
     subcategoryFilter.value = subcategories.includes(selectedSubcategory) ? selectedSubcategory : "";
     const subcategory = subcategoryFilter.value;
     const control = root.querySelector("#item-control").value;
@@ -200,19 +320,7 @@ export async function renderItens() {
         const groupInput = modalRoot.querySelector('[name="grupo_item"]');
         const categoryInput = modalRoot.querySelector('[name="categoria_item"]');
         if (!existing) groupInput.required = true;
-        const categoryList = document.createElement("datalist");
-        categoryList.id = `${categoryInput.id}-suggestions`;
-        categoryInput.setAttribute("list", categoryList.id);
-        categoryInput.after(categoryList);
-        const updateCategories = () => {
-          const group = groups.find(option => option.value === groupInput.value);
-          const suggestions = [...new Set([...(group?.categories || []), ...items
-            .filter(item => item.grupo_item === groupInput.value)
-            .map(item => item.categoria_item).filter(Boolean)])];
-          categoryList.innerHTML = suggestions.map(label => `<option value="${esc(label)}"></option>`).join("");
-        };
-        groupInput.addEventListener("change", updateCategories);
-        updateCategories();
+        configureItemSuggestions(groupInput, categoryInput, modalRoot.querySelector('[name="subcategoria_item"]'), items);
         const dimensionNames = ["comprimento_cm", "largura_cm", "altura_cm"];
         const dimensionFields = dimensionNames.map(name => modalRoot.querySelector(`[name="${name}"]`).closest(".field"));
         const dimensionGroup = document.createElement("div");
