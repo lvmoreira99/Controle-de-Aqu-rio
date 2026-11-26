@@ -31,7 +31,7 @@ function fakeElement() {
 test("módulos alterados possuem sintaxe válida", async () => {
   for (const path of [
     "../js/app.js", "../js/modules/auth.js", "../js/modules/aquarios.js",
-    "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
+    "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/patrimonio.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
     "../js/modules/notificacoes.js"
   ]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
@@ -233,6 +233,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     controle_patrimonio: true, controle_peso: true
   }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
   assert.deepEqual(Array.from(saved.controles_item), ["patrimonio", "peso"]);
+  assert.equal("quantidade_atual" in saved, false);
   assert.equal("controle_patrimonio" in saved, false);
   items[0].controles_item = saved.controles_item;
   elements.get("#item-control").value = "controle-peso";

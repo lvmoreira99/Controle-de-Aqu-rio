@@ -25,9 +25,9 @@ CREATE TABLE public.itens_estoque_saldos (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   item_id uuid NOT NULL REFERENCES public.itens(id) ON DELETE CASCADE,
-  local_id uuid NOT NULL REFERENCES public.itens_estoque_locais(id) ON DELETE RESTRICT,
-  lote_id uuid REFERENCES public.itens_estoque_lotes(id) ON DELETE RESTRICT,
-  unidade_id uuid REFERENCES public.itens_unidades(id) ON DELETE RESTRICT,
+  local_id uuid NOT NULL REFERENCES public.itens_estoque_locais(id) ON DELETE CASCADE,
+  lote_id uuid REFERENCES public.itens_estoque_lotes(id) ON DELETE CASCADE,
+  unidade_id uuid REFERENCES public.itens_unidades(id) ON DELETE CASCADE,
   quantidade numeric(14,3) NOT NULL DEFAULT 0 CHECK (quantidade >= 0),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (NOT (lote_id IS NOT NULL AND unidade_id IS NOT NULL)),
@@ -56,6 +56,7 @@ ALTER TABLE public.itens_estoque_movimentos ADD CONSTRAINT itens_estoque_movimen
     'saldo_inicial', 'entrada', 'consumo', 'ajuste_positivo', 'ajuste_negativo',
     'perda', 'descarte', 'transferencia', 'devolucao', 'patrimonio_entrada', 'patrimonio_saida'
   ));
+DROP TRIGGER IF EXISTS itens_registrar_saldo ON public.itens;
 ALTER TABLE public.itens
   ALTER COLUMN quantidade_atual TYPE numeric(14,3),
   ALTER COLUMN quantidade_minima_alerta TYPE numeric(14,3);
@@ -81,7 +82,7 @@ WHERE locais.user_id = unidades.user_id
 
 ALTER TABLE public.itens_unidades
   ADD CONSTRAINT itens_unidades_local_id_fkey FOREIGN KEY (local_id)
-    REFERENCES public.itens_estoque_locais(id) ON DELETE RESTRICT;
+    REFERENCES public.itens_estoque_locais(id) ON DELETE CASCADE;
 CREATE INDEX itens_unidades_local_idx ON public.itens_unidades (local_id);
 
 INSERT INTO public.itens_estoque_saldos (user_id, item_id, local_id, quantidade)
@@ -132,20 +133,26 @@ BEGIN
     END IF;
     INSERT INTO public.itens_estoque_saldos (user_id, item_id, local_id, unidade_id, quantidade)
     VALUES (unidade.user_id, unidade.item_id, v_local_id, unidade.id, CASE WHEN unidade.status = 'descartado' THEN 0 ELSE 1 END);
-    IF unidade.status <> 'descartado' AND descontar < 1 THEN
+    IF unidade.status <> 'descartado' AND descontar > 0 THEN
+      INSERT INTO public.itens_estoque_movimentos
+        (user_id, item_id, nome_item, tipo, quantidade, unidade, saldo_anterior, saldo_posterior,
+         local_origem_id, unidade_id, observacoes)
+      VALUES (unidade.user_id, unidade.item_id, unidade.nome_atual, 'patrimonio_saida', descontar,
+        'un', saldo_generico.quantidade, saldo_generico.quantidade - descontar,
+        v_local_id, unidade.id, 'Saldo genérico convertido em unidade patrimonial.');
+    END IF;
+    IF unidade.status <> 'descartado' THEN
       INSERT INTO public.itens_estoque_movimentos
         (user_id, item_id, nome_item, tipo, quantidade, unidade, saldo_anterior, saldo_posterior,
          local_destino_id, unidade_id, observacoes)
-      VALUES (unidade.user_id, unidade.item_id, unidade.nome_atual, 'patrimonio_entrada', 1 - descontar,
-        'un', greatest(0, coalesce(saldo_generico.quantidade, 0)),
-        greatest(0, coalesce(saldo_generico.quantidade, 0)) + 1 - descontar,
-        v_local_id, unidade.id, 'Saldo inicial reconciliado com unidade patrimonial existente.');
+      VALUES (unidade.user_id, unidade.item_id, unidade.nome_atual, 'patrimonio_entrada', 1,
+        'un', greatest(0, coalesce(saldo_generico.quantidade, 0) - descontar),
+        greatest(0, coalesce(saldo_generico.quantidade, 0) - descontar) + 1,
+        v_local_id, unidade.id, 'Unidade patrimonial integrada ao saldo.');
     END IF;
   END LOOP;
 END
 $integrar_unidades$;
-
-DROP TRIGGER IF EXISTS itens_registrar_saldo ON public.itens;
 
 CREATE OR REPLACE FUNCTION private.validar_local_estoque()
 RETURNS trigger LANGUAGE plpgsql SET search_path = ''
@@ -207,15 +214,22 @@ BEGIN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RAISE EXCEPTION 'Movimente o estoque usando uma operação autorizada.';
   END IF;
-  saldo := CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  IF TG_OP = 'DELETE' THEN
+    saldo := OLD;
+  ELSE
+    saldo := NEW;
+  END IF;
   IF (contexto->>'item_id')::uuid IS DISTINCT FROM saldo.item_id THEN
     RAISE EXCEPTION 'Contexto de movimentação inválido.';
   END IF;
   antes := CASE WHEN TG_OP = 'INSERT' THEN 0 ELSE OLD.quantidade END;
   depois := CASE WHEN TG_OP = 'DELETE' THEN 0 ELSE NEW.quantidade END;
   mudanca := depois - antes;
+  IF contexto->>'tipo' = 'transferencia' AND mudanca > 0 THEN
+    RETURN NEW;
+  END IF;
   IF mudanca = 0 THEN
-    IF TG_OP = 'UPDATE' AND OLD.local_id IS DISTINCT FROM NEW.local_id THEN
+    IF TG_OP = 'UPDATE' AND OLD.local_id IS DISTINCT FROM NEW.local_id AND OLD.quantidade > 0 THEN
       SELECT nome, unidade_medida INTO item_nome, item_unidade
       FROM public.itens WHERE id = saldo.item_id;
       INSERT INTO public.itens_estoque_movimentos
@@ -257,19 +271,19 @@ CREATE OR REPLACE FUNCTION private.sincronizar_total_estoque()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
 DECLARE
-  item_id uuid;
+  v_item_id uuid;
   total numeric;
   contexto_anterior text := current_setting('aquario.sincronizar_estoque', true);
 BEGIN
-  item_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END;
-  IF NOT EXISTS (SELECT 1 FROM public.itens WHERE id = item_id) THEN
+  v_item_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.item_id ELSE NEW.item_id END;
+  IF NOT EXISTS (SELECT 1 FROM public.itens WHERE id = v_item_id) THEN
     IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
     RETURN NEW;
   END IF;
   SELECT coalesce(sum(quantidade), 0) INTO total
-  FROM public.itens_estoque_saldos WHERE itens_estoque_saldos.item_id = item_id;
-  PERFORM set_config('aquario.sincronizar_estoque', item_id::text, true);
-  UPDATE public.itens SET quantidade_atual = total WHERE id = item_id;
+  FROM public.itens_estoque_saldos WHERE itens_estoque_saldos.item_id = v_item_id;
+  PERFORM set_config('aquario.sincronizar_estoque', v_item_id::text, true);
+  UPDATE public.itens SET quantidade_atual = total WHERE id = v_item_id;
   PERFORM set_config('aquario.sincronizar_estoque', coalesce(contexto_anterior, ''), true);
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
@@ -294,7 +308,7 @@ BEGIN
 END
 $function$;
 REVOKE ALL ON FUNCTION private.proteger_total_estoque() FROM PUBLIC, anon, authenticated;
-CREATE TRIGGER itens_proteger_total_estoque BEFORE UPDATE OF quantidade_atual ON public.itens
+CREATE TRIGGER itens_proteger_total_estoque BEFORE UPDATE OF quantidade_atual, unidade_medida ON public.itens
   FOR EACH ROW EXECUTE FUNCTION private.proteger_total_estoque();
 
 CREATE OR REPLACE FUNCTION private.preparar_local_unidade()
@@ -302,8 +316,9 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
 DECLARE
   novo_local uuid;
-  dono uuid := coalesce(NEW.user_id, auth.uid());
+  dono uuid;
 BEGIN
+  dono := coalesce(NEW.user_id, auth.uid());
   IF TG_OP = 'UPDATE' AND NEW.local_id IS NULL THEN NEW.local_id := OLD.local_id; END IF;
   NEW.user_id := dono;
   IF NEW.local_id IS NULL THEN
@@ -423,6 +438,10 @@ BEGIN
       UPDATE public.itens_estoque_saldos SET local_id = NEW.local_id
       WHERE id = saldo_unidade.id;
     ELSE
+      PERFORM set_config('aquario.estoque_contexto',
+        jsonb_build_object('item_id', NEW.item_id, 'tipo', 'transferencia',
+          'local_origem_id', OLD.local_id, 'local_destino_id', NEW.local_id,
+          'unidade_id', NEW.id, 'operacao_id', op)::text, true);
       UPDATE public.itens_estoque_saldos SET local_id = NEW.local_id
       WHERE id = saldo_unidade.id;
     END IF;

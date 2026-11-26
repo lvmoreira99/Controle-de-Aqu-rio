@@ -46,6 +46,10 @@ BEGIN
       OR EXISTS (SELECT 1 FROM public.itens_estoque_saldos WHERE item_id = item_patrimonio AND unidade_id IS NULL AND quantidade <> 0) THEN
     RAISE EXCEPTION 'Conversão de unidades patrimoniais duplicou ou alterou o saldo';
   END IF;
+  IF (SELECT count(*) FROM public.itens_estoque_movimentos
+      WHERE item_id = item_patrimonio AND tipo IN ('patrimonio_entrada', 'patrimonio_saida')) <> 4 THEN
+    RAISE EXCEPTION 'Conversão patrimonial não registrou as saídas e entradas correspondentes';
+  END IF;
 
   UPDATE public.itens_unidades SET status = 'descartado' WHERE id = unidade_1;
   IF (SELECT quantidade_atual FROM public.itens WHERE id = item_patrimonio) <> 1 THEN
@@ -58,6 +62,11 @@ BEGIN
       OR NOT EXISTS (SELECT 1 FROM public.itens_estoque_movimentos WHERE item_id = item_patrimonio AND unidade_id = unidade_1
         AND tipo = 'transferencia' AND local_origem_id = local_principal AND local_destino_id = local_secundario) THEN
     RAISE EXCEPTION 'Reativação ou transferência patrimonial inconsistente';
+  END IF;
+  IF (SELECT count(*) FROM public.itens_estoque_movimentos
+      WHERE item_id = item_patrimonio AND tipo = 'transferencia' AND unidade_id = unidade_1
+        AND local_origem_id = local_principal AND local_destino_id = local_secundario) <> 1 THEN
+    RAISE EXCEPTION 'Uma transferência patrimonial gerou registros duplicados';
   END IF;
 
   INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)
