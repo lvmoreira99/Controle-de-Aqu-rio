@@ -13,6 +13,13 @@ type PushRequest = {
   subscriptions: PushSubscription[];
 };
 
+const allowedPushHosts = [
+  "fcm.googleapis.com",
+  "push.services.mozilla.com",
+  "push.apple.com",
+  "notify.windows.com"
+];
+
 const json = (body: object, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -36,14 +43,23 @@ Deno.serve(async request => {
     return json({ error: "Unauthorized" }, 401);
   }
 
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > 32_768) return json({ error: "Request body is too large." }, 413);
+
   let payload: PushRequest;
   try {
-    payload = await request.json();
+    const body = await request.text();
+    if (new TextEncoder().encode(body).byteLength > 32_768) {
+      return json({ error: "Request body is too large." }, 413);
+    }
+    payload = JSON.parse(body);
   } catch {
     return json({ error: "Invalid JSON body." }, 400);
   }
 
   if (
+    !payload ||
+    typeof payload !== "object" ||
     typeof payload.title !== "string" ||
     payload.title.length > 120 ||
     typeof payload.message !== "string" ||
@@ -56,10 +72,19 @@ Deno.serve(async request => {
     payload.subscriptions.some(subscription => {
       try {
         const endpoint = new URL(subscription.endpoint);
+        const hostAllowed = allowedPushHosts.some(host =>
+          endpoint.hostname === host || endpoint.hostname.endsWith(`.${host}`)
+        );
         return endpoint.protocol !== "https:" ||
+          endpoint.href.length > 2048 ||
+          !hostAllowed ||
           Boolean(endpoint.username || endpoint.password) ||
           typeof subscription.keys?.p256dh !== "string" ||
-          typeof subscription.keys?.auth !== "string";
+          typeof subscription.keys?.auth !== "string" ||
+          subscription.keys.p256dh.length > 200 ||
+          subscription.keys.auth.length > 200 ||
+          !/^[A-Za-z0-9_-]+$/.test(subscription.keys.p256dh) ||
+          !/^[A-Za-z0-9_-]+$/.test(subscription.keys.auth);
       } catch {
         return true;
       }
