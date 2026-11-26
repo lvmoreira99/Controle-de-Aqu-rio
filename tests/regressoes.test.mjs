@@ -51,7 +51,8 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   };
   const fixtures = {
     aquarios: [{ id: "a", custo_aquisicao: 100 }, { id: "b", custo_aquisicao: 200 }],
-    itens: [{ id: "item", aquario_id: "a", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
+    itens: [{ id: "item", aquario_id: "a", nome: "Filtro", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
+    itens_unidades: [{ id: "unit", item_id: "item", identificacao: "F-01", aquario_id: "a", status: "ativo", valor_compra: 50 }],
     fauna: [],
     cronogramas_manutencao: [],
     custos_manutencao: [
@@ -95,6 +96,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 150/);
   assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 10/);
   assert.match(kpis, /7\.20 kWh/);
+  assert.match(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
 
   await elements.get("#cost-add").onclick();
   let removed = false;
@@ -127,7 +129,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     comprimento_cm: 40, largura_cm: 30, altura_cm: 30, tipo_filtragem: "Sump", custo_aquisicao: 0
   };
   const fixtures = {
-    aquarios: [aquarium], fauna: [], parametros_agua: [], custos_manutencao: [],
+    aquarios: [aquarium], fauna: [], parametros_agua: [], custos_manutencao: [], itens_unidades: [],
     user_settings: [{ user_id: "user", tarifa_kwh: 1 }],
     itens: [
       { aquario_id: "a", nome: "Ativo", natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 },

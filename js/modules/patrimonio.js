@@ -12,16 +12,22 @@ const statuses = [
 const eventLabels = { manutencao: "Manutenção", reparo: "Reparo", calibracao: "Calibração" };
 
 export async function openPatrimonio(item, aquariums) {
-  const { data, error } = await supabase.from("itens_unidades").select("*")
-    .eq("item_id", item.id).order("created_at", { ascending: false });
-  if (error) throw error;
+  const [unitsResult, locationsResult] = await Promise.all([
+    supabase.from("itens_unidades").select("*").eq("item_id", item.id).order("created_at", { ascending: false }),
+    supabase.from("itens_estoque_locais").select("id,nome").order("nome", { ascending: true })
+  ]);
+  if (unitsResult.error) throw unitsResult.error;
+  if (locationsResult.error) throw locationsResult.error;
+  const data = unitsResult.data;
   const units = data || [];
+  const locations = locationsResult.data || [];
+  const locationById = new Map(locations.map(location => [location.id, location.nome]));
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium.nome]));
-  const container = modal(`Unidades — ${item.nome}`, `<p class="muted">Cadastre cada equipamento ou instrumento individualmente. As unidades não alteram o saldo de estoque.</p>
+  const container = modal(`Unidades — ${item.nome}`, `<p class="muted">Cada unidade física é contabilizada no saldo do item. Cadastrar uma unidade converte uma unidade genérica existente, sem duplicar o total.</p>
     <button class="btn primary" type="button" id="unit-add">+ Nova unidade</button>
     <div class="tablewrap"><table><thead><tr><th>Identificação</th><th>Série</th><th>Local / aquário</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
       ${units.map(unit => `<tr><td>${esc(unit.identificacao)}</td><td>${esc(unit.numero_serie || "—")}</td>
-        <td>${esc([unit.localizacao, aquariumById.get(unit.aquario_id)].filter(Boolean).join(" · ") || "—")}</td>
+        <td>${esc([locationById.get(unit.local_id), aquariumById.get(unit.aquario_id)].filter(Boolean).join(" · ") || "—")}</td>
         <td>${esc(statuses.find(status => status.value === unit.status)?.label || unit.status)}</td>
         <td><div class="row-actions"><button class="btn" data-unit-edit="${esc(unit.id)}">Editar</button>
         <button class="btn" data-unit-events="${esc(unit.id)}">Manutenção e calibração</button></div></td></tr>`).join("")}
@@ -41,11 +47,13 @@ export async function openPatrimonio(item, aquariums) {
         { name: "identificacao", label: "Identificação patrimonial", required: true },
         { name: "numero_serie", label: "Número de série" },
         { name: "aquario_id", label: "Aquário (opcional)", type: "search-select", options: aquariums.map(aquarium => ({ value: aquarium.id, label: aquarium.nome })) },
-        { name: "localizacao", label: "Localização" },
+        { name: "local_id", label: "Local de estoque", type: "select", required: true,
+          options: locations.map(location => ({ value: location.id, label: location.nome })) },
         { name: "status", label: "Situação", type: "select", options: statuses, value: "ativo" },
         { name: "estado", label: "Estado de conservação" },
         { name: "data_compra", label: "Data de compra", type: "date" },
-        { name: "valor_compra", label: "Valor de compra (R$)", type: "number", min: 0, step: "0.01" },
+        { name: "valor_compra", label: "Valor de compra da unidade (R$)", type: "number", min: 0, step: "0.01",
+          value: existing ? undefined : Number(item.custo_aquisicao || 0) },
         { name: "fornecedor", label: "Fornecedor" },
         { name: "garantia_ate", label: "Garantia até", type: "date" },
         { name: "data_instalacao", label: "Data de instalação", type: "date" },
@@ -73,6 +81,7 @@ export async function openPatrimonio(item, aquariums) {
       onSave: async (values, record, modalRoot) => {
         values.identificacao = values.identificacao.trim();
         if (!values.identificacao) throw new Error("Informe a identificação da unidade.");
+        values.valor_compra = values.valor_compra === null ? null : Number(values.valor_compra);
         const result = record.id
           ? await supabase.from("itens_unidades").update(values).eq("id", record.id)
           : await supabase.from("itens_unidades").insert({ ...values, item_id: item.id });

@@ -123,6 +123,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 @media(max-width:390px){.bottom{grid-template-columns:repeat(6,minmax(0,1fr));padding-left:2px;padding-right:2px}.bottom .navbtn{font-size:.54rem;padding-left:1px;padding-right:1px}.bottom .navbtn i{font-size:.95rem}.aquarium-metrics{grid-template-columns:1fr}.kpi-grid{grid-template-columns:1fr}}
 .global-aquarium-label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.78rem}
 .global-aquarium-label select{max-width:180px;background:#091824;border:1px solid #30495b;color:#eaf5fb;border-radius:9px;padding:8px 26px 8px 9px}
+.stock-actions{margin:14px 0}
 @media(max-width:700px){.global-aquarium-label span{display:none}.global-aquarium-label select{max-width:125px}}
 @media(max-width:390px){.global-aquarium-label select{max-width:96px;font-size:.75rem}.topright{gap:6px}.top .btn{padding:9px}}
 .csv-export-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}

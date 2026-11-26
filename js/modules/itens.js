@@ -123,7 +123,7 @@ export async function renderItens() {
     }
     const actions = item => `<div class="row-actions">
       <button class="btn" data-edit="${esc(item.id)}">Editar</button>
-      ${item.natureza_estoque === "consumivel" ? `<button class="btn" data-use="${esc(item.id)}">− Dar baixa</button><button class="btn" data-replenish="${esc(item.id)}">+ Repor</button>` : ""}
+      ${item.natureza_estoque === "consumivel" ? `<button class="btn" data-stock="${esc(item.id)}">Estoque e lotes</button>` : ""}
       <button class="btn" data-assets="${esc(item.id)}">Unidades</button>
       <button class="btn" data-history="${esc(item.id)}">Histórico</button>
       <button class="btn danger" data-delete="${esc(item.id)}">Excluir</button></div>`;
@@ -171,7 +171,7 @@ export async function renderItens() {
     { name: "especificacao_tecnica", label: "Especificação técnica", type: "textarea", rows: 2, fullWidth: true },
     { name: "potencia_watts", label: "Potência (W)", type: "number", min: 0, step: "0.01", value: 0 },
     { name: "horas_uso_dia", label: "Uso diário", type: "select", value: 0, options: [0, 1, 2, 3, 6, 8, 12, 24].map(value => ({ value, label: `${value} h` })) },
-    { name: "quantidade_atual", label: "Quantidade atual", type: "number", min: 0, step: "0.01", value: 1 },
+    { name: "quantidade_atual", label: "Quantidade inicial", type: "number", min: 0, step: "0.001", value: 1 },
     { name: "unidade_medida", label: "Unidade", value: "un" },
     { name: "quantidade_minima_alerta", label: "Estoque mínimo para alerta", type: "number", min: 0, step: "0.01", value: 0 },
     { name: "custo_aquisicao", label: "Custo de aquisição (R$)", type: "number", min: 0, step: "0.01", value: 0 },
@@ -191,6 +191,12 @@ export async function renderItens() {
         ]))
       },
       onOpen: modalRoot => {
+        const quantity = modalRoot.querySelector('[name="quantidade_atual"]');
+        if (existing) {
+          quantity.readOnly = true;
+          quantity.closest(".field").insertAdjacentHTML("beforeend", '<small class="muted">O saldo é atualizado por entradas, consumo, transferências e ajustes.</small>');
+          quantity.closest(".field").querySelector("label").textContent = "Saldo total atual";
+        }
         const groupInput = modalRoot.querySelector('[name="grupo_item"]');
         const categoryInput = modalRoot.querySelector('[name="categoria_item"]');
         if (!existing) groupInput.required = true;
@@ -265,7 +271,7 @@ export async function renderItens() {
           if (index === 2) {
             const notice = document.createElement("p");
             notice.className = "muted field-wide";
-            notice.textContent = "Os controles complementares classificam o item; lotes, conversões e outros recursos ainda estão em desenvolvimento.";
+            notice.textContent = "Use a tela de estoque para registrar entradas, lotes, locais, consumo e ajustes. O saldo total é calculado automaticamente.";
             stepGrid.prepend(notice);
           }
           if (index === 0) stepGrid.append(fileField);
@@ -358,14 +364,12 @@ export async function renderItens() {
           data.foto_url = "";
           data.storage_path = uploaded.path;
         }
-        const quantityChanged = record.id && Number(data.quantidade_atual) !== Number(record.quantidade_atual);
         const unitChanged = record.id && data.unidade_medida !== record.unidade_medida;
-        if (record.id && !quantityChanged) delete data.quantidade_atual;
+        if (record.id) delete data.quantidade_atual;
         if (record.id && !unitChanged) delete data.unidade_medida;
         const result = record.id
-          ? quantityChanged || unitChanged
+          ? unitChanged
             ? await supabase.from("itens").update(data).eq("id", record.id)
-              .eq("quantidade_atual", record.quantidade_atual)
               .eq("unidade_medida", record.unidade_medida).select("id").maybeSingle()
             : await supabase.from("itens").update(data).eq("id", record.id)
           : await supabase.from("itens").insert(data);
@@ -373,7 +377,7 @@ export async function renderItens() {
           if (uploadedPath) await deleteMedia(uploadedPath);
           throw result.error;
         }
-        if ((quantityChanged || unitChanged) && !result.data) {
+        if (unitChanged && !result.data) {
           if (uploadedPath) await deleteMedia(uploadedPath);
           throw new Error("O saldo ou a unidade foi alterado, ou o item não está mais disponível. Atualize a tela e tente novamente.");
         }
@@ -397,48 +401,186 @@ export async function renderItens() {
     });
   };
 
-  const openUse = async item => {
+  const movementLabels = {
+    entrada: "Entrada / compra",
+    consumo: "Consumo",
+    transferencia: "Transferência",
+    ajuste_positivo: "Ajuste positivo",
+    ajuste_negativo: "Ajuste negativo",
+    perda: "Perda",
+    descarte: "Descarte",
+    devolucao: "Devolução"
+  };
+
+  const askExpired = () => new Promise(resolve => {
+    const warning = modal("Lote vencido", `<p>O lote necessário está vencido. Você pode descartar a quantidade escolhida do estoque vencido ou prosseguir com o consumo.</p>
+      <div class="form-actions"><button class="btn danger" type="button" data-expired="discard">Descartar quantidade</button>
+      <button class="btn primary" type="button" data-expired="consume">Prosseguir com consumo</button></div>`);
+    const finish = choice => {
+      warning.remove();
+      resolve(choice);
+    };
+    warning.querySelector('[data-expired="discard"]').onclick = () => finish("discard");
+    warning.querySelector('[data-expired="consume"]').onclick = () => finish("consume");
+    warning.querySelector("[data-close]").onclick = () => finish(null);
+    warning.addEventListener("click", event => {
+      if (event.target === warning) finish(null);
+    });
+  });
+
+  const openMovement = async (item, locals, lots, stockModal, type, defaultOrigin, defaultDestination) => {
+    const outgoing = ["consumo", "perda", "descarte", "ajuste_negativo", "transferencia"].includes(type);
+    const incoming = ["ajuste_positivo", "devolucao", "transferencia"].includes(type);
+    const fields = [
+      { name: "quantidade", label: `Quantidade (${item.unidade_medida || "un"})`, type: "number", min: 0.001, step: "0.001", required: true }
+    ];
+    if (outgoing) fields.push({ name: "origem", label: "Local de origem", type: "select", required: true, options: locals.map(local => ({ value: local.id, label: local.nome })) });
+    if (incoming) fields.push({ name: "destino", label: "Local de destino", type: "select", required: true, options: locals.map(local => ({ value: local.id, label: local.nome })) });
+    if (["consumo", "perda", "descarte", "ajuste_negativo", "transferencia"].includes(type)) {
+      fields.push({ name: "lote_id", label: "Lote (opcional; vazio usa FEFO)", type: "select", options: [
+        { value: "", label: "Automático / saldo sem lote" },
+        ...lotsWithBalances.map(lot => ({ value: lot.id, label: `${lot.codigo || "Lote"} · validade ${dateBR(lot.validade)} · saldo ${lot.quantidade}` }))
+      ] });
+    }
+    if (type === "entrada") fields.push(
+      { name: "local", label: "Local de destino", type: "select", required: true,
+        options: locals.map(local => ({ value: local.id, label: local.nome })) },
+      { name: "valor", label: "Valor pago (R$)", type: "number", min: 0, step: "0.01", required: true },
+      { name: "data", label: "Data da compra", type: "date", required: true, value: localDate() },
+      { name: "fornecedor", label: "Fornecedor / local de compra" },
+      { name: "controlar_lote", label: "Registrar lote e validade", type: "checkbox", value: (item.controles_item || []).includes("validade") },
+      { name: "codigo_lote", label: "Código do lote" },
+      { name: "data_fabricacao", label: "Data de fabricação", type: "date" },
+      { name: "data_abertura", label: "Data de abertura", type: "date" },
+      { name: "validade", label: "Validade", type: "date" }
+    );
+    fields.push({ name: "observacoes", label: "Observações", type: "textarea", rows: 2, fullWidth: true });
+
     await formModal({
-      title: `Dar baixa — ${item.nome}`,
-      fields: [{ name: "quantidade", label: `Quantidade usada (atual: ${item.quantidade_atual} ${item.unidade_medida})`, type: "number", min: 0.01, step: "0.01", required: true }],
-      onSave: async (values, _record, modalRoot) => {
-        const { error } = await supabase.rpc("dar_baixa_consumivel", {
-          p_item_id: item.id,
-          p_quantidade_usada: Number(values.quantidade)
-        });
-        if (error) throw error;
-        modalRoot.remove();
-        toast("Estoque atualizado.");
+      title: `${movementLabels[type]} — ${item.nome}`,
+      fields,
+      record: type === "entrada" ? { local: locals[0]?.id || "" } : { origem: defaultOrigin, destino: defaultDestination },
+      onOpen: root => {
+        if (type !== "entrada") return;
+        const toggleLot = () => {
+          ["codigo_lote", "data_fabricacao", "data_abertura", "validade"].forEach(name => {
+            root.querySelector(`[name="${name}"]`).closest(".field").hidden = !root.querySelector('[name="controlar_lote"]').checked;
+          });
+        };
+        root.querySelector('[name="controlar_lote"]').addEventListener("change", toggleLot);
+        toggleLot();
+      },
+      onSave: async (values, _record, formRoot) => {
+        const quantity = Number(values.quantidade);
+        if (type === "entrada") {
+          const { error } = await supabase.rpc("registrar_entrada_estoque", {
+            p_item_id: item.id, p_quantidade: quantity, p_valor_pago: Number(values.valor),
+            p_data_compra: values.data, p_fornecedor: values.fornecedor, p_observacoes: values.observacoes,
+            p_local_id: values.local || null, p_controlar_lote: values.controlar_lote,
+            p_codigo_lote: values.controlar_lote ? values.codigo_lote : null,
+            p_data_fabricacao: values.controlar_lote ? values.data_fabricacao : null,
+            p_data_abertura: values.controlar_lote ? values.data_abertura : null,
+            p_validade: values.controlar_lote ? values.validade : null
+          });
+          if (error) throw error;
+        } else {
+          const params = {
+            p_item_id: item.id, p_tipo: type, p_quantidade: quantity,
+            p_local_origem_id: outgoing ? values.origem : null,
+            p_local_destino_id: incoming ? values.destino : null,
+            p_lote_id: values.lote_id || null, p_custo: null, p_data: null,
+            p_fornecedor: null, p_observacoes: values.observacoes, p_permitir_vencido: false
+          };
+          let { error } = await supabase.rpc("mover_estoque_item", params);
+          if (error?.message?.includes("ITEM_VENCIDO") && type === "consumo") {
+            const choice = await askExpired();
+            if (!choice) return;
+            if (choice === "discard") params.p_tipo = "descarte_vencido";
+            else params.p_permitir_vencido = true;
+            ({ error } = await supabase.rpc("mover_estoque_item", params));
+          }
+          if (error) throw error;
+        }
+        formRoot.remove();
+        stockModal.remove();
+        toast(`${movementLabels[type]} registrada.`);
         await reload();
       }
     });
   };
 
-  const openReplenish = async item => {
-    await formModal({
-      title: `Repor — ${item.nome}`,
-      fields: [
-        { name: "quantidade", label: "Quantidade comprada", type: "number", min: 0.01, step: "0.01", required: true },
-        { name: "valor", label: "Valor pago (R$)", type: "number", min: 0, step: "0.01", required: true },
-        { name: "data", label: "Data da compra", type: "date", required: true, value: localDate() },
-        { name: "vendedor", label: "Vendedor / local de compra" },
-        { name: "observacoes", label: "Observações", type: "textarea", rows: 2, fullWidth: true }
-      ],
-      onSave: async (values, _record, modalRoot) => {
-        const { error } = await supabase.rpc("registrar_reposicao_item", {
-          p_item_id: item.id,
-          p_quantidade_comprada: Number(values.quantidade),
-          p_valor_pago: Number(values.valor),
-          p_data_compra: values.data,
-          p_vendedor: values.vendedor,
-          p_observacoes: values.observacoes
-        });
-        if (error) throw error;
-        modalRoot.remove();
-        toast("Reposição registrada.");
-        await reload();
-      }
+  const openStock = async item => {
+    const [localsResult, balancesResult, lotsResult] = await Promise.all([
+      supabase.from("itens_estoque_locais").select("*").order("nome", { ascending: true }),
+      supabase.from("itens_estoque_saldos").select("*").eq("item_id", item.id),
+      supabase.from("itens_estoque_lotes").select("*").eq("item_id", item.id).order("validade", { ascending: true })
+    ]);
+    for (const result of [localsResult, balancesResult, lotsResult]) {
+      if (result.error) throw result.error;
+    }
+    const locals = localsResult.data || [];
+    const lots = lotsResult.data || [];
+    const localById = new Map(locals.map(local => [local.id, local]));
+    const lotById = new Map(lots.map(lot => [lot.id, lot]));
+    const rows = balancesResult.data || [];
+    const defaultOrigin = locals.find(local => rows.some(row => row.local_id === local.id && Number(row.quantidade) > 0))?.id || locals[0]?.id || "";
+    const defaultDestination = locals.find(local => local.id !== defaultOrigin)?.id || defaultOrigin;
+    const lotsWithBalances = lots.map(lot => ({
+      ...lot,
+      quantidade: rows.filter(row => row.lote_id === lot.id).reduce((sum, row) => sum + Number(row.quantidade || 0), 0)
+    }));
+    const stockModal = modal(`Estoque — ${item.nome}`, `<p class="muted">Saldo total: <strong>${esc(item.quantidade_atual)} ${esc(item.unidade_medida || "un")}</strong>. Consumos usam FEFO (lote com validade mais próxima primeiro).</p>
+      <div class="row-actions stock-actions">
+        <button class="btn primary" data-movement="entrada">+ Entrada</button>
+        <button class="btn" data-movement="consumo">− Consumo</button>
+        <button class="btn" data-movement="transferencia">Transferir</button>
+        <button class="btn" data-movement="ajuste_positivo">Ajuste +</button>
+        <button class="btn" data-movement="ajuste_negativo">Ajuste −</button>
+        <button class="btn" data-movement="perda">Registrar perda</button>
+        <button class="btn danger" data-movement="descarte">Descartar</button>
+        <button class="btn" data-movement="devolucao">Devolução</button>
+        <button class="btn" id="stock-add-location">+ Novo local</button>
+      </div>
+      <div class="tablewrap"><table><thead><tr><th>Local</th><th>Lote / unidade</th><th>Validade</th><th>Saldo</th><th>Status</th></tr></thead><tbody>
+      ${rows.map(row => {
+        const lot = lotById.get(row.lote_id);
+        const expired = lot?.validade && lot.validade < localDate();
+        return `<tr><td>${esc(localById.get(row.local_id)?.nome || "Local removido")}</td>
+          <td>${row.unidade_id ? "Unidade patrimonial" : lot ? esc(lot.codigo || "Lote") : "Sem lote"}</td>
+          <td>${dateBR(lot?.validade)}</td><td>${esc(row.quantidade)} ${esc(item.unidade_medida || "un")}</td>
+          <td>${expired ? `<span class="badge badge-danger">Vencido</span>` : row.quantidade > 0 ? `<span class="badge badge-success">Disponível</span>` : "—"}</td></tr>`;
+      }).join("")}
+      ${rows.length ? "" : `<tr><td colspan="5" class="empty">Nenhum saldo neste item.</td></tr>`}
+      </tbody></table></div>
+      <p class="muted">Locais cadastrados: ${locals.map(local => esc(local.nome)).join(" · ") || "nenhum"}.</p>`);
+
+    stockModal.querySelectorAll("[data-movement]").forEach(button => {
+      button.onclick = () => {
+        const type = button.dataset.movement;
+        void run(() => openMovement(item, locals, lotsWithBalances, stockModal, type, defaultOrigin, defaultDestination)).catch(() => {});
+      };
     });
+    stockModal.querySelector("#stock-add-location").onclick = () => {
+      void run(async () => {
+        await formModal({
+          title: "Novo local de estoque",
+          fields: [
+            { name: "nome", label: "Nome do local", required: true },
+            { name: "aquario_id", label: "Aquário vinculado (opcional)", type: "select",
+              options: [{ value: "", label: "Sem vínculo" }, ...aquariums.map(aquarium => ({ value: aquarium.id, label: aquarium.nome }))] }
+          ],
+          onSave: async (values, _record, formRoot) => {
+            const { error } = await supabase.rpc("criar_local_estoque", {
+              p_nome: values.nome, p_aquario_id: values.aquario_id || null
+            });
+            if (error) throw error;
+            formRoot.remove();
+            stockModal.remove();
+            await openStock(item);
+          }
+        });
+      }).catch(() => {});
+    };
   };
 
   const openHistory = async item => {
@@ -450,15 +592,31 @@ export async function renderItens() {
     if (purchases.error) throw purchases.error;
     const labels = {
       saldo_inicial: "Saldo inicial", entrada: "Entrada", consumo: "Consumo",
-      ajuste_positivo: "Ajuste positivo", ajuste_negativo: "Ajuste negativo"
+      ajuste_positivo: "Ajuste positivo", ajuste_negativo: "Ajuste negativo",
+      perda: "Perda", descarte: "Descarte", transferencia: "Transferência",
+      devolucao: "Devolução", patrimonio_entrada: "Unidade patrimonial adicionada",
+      patrimonio_saida: "Unidade patrimonial removida"
     };
     const timestamp = value => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+    const [localResult, lotResult] = await Promise.all([
+      supabase.from("itens_estoque_locais").select("id,nome"),
+      supabase.from("itens_estoque_lotes").select("id,codigo,validade").eq("item_id", item.id)
+    ]);
+    if (localResult.error) throw localResult.error;
+    if (lotResult.error) throw lotResult.error;
+    const localById = new Map((localResult.data || []).map(row => [row.id, row.nome]));
+    const lotById = new Map((lotResult.data || []).map(row => [row.id, row]));
     modal(`Histórico — ${item.nome}`, `<h3>Movimentações de saldo</h3>
       <p class="muted">O histórico começa na instalação deste recurso; movimentações anteriores não podem ser reconstruídas.</p>
       <div class="tablewrap"><table><thead><tr><th>Data e hora</th><th>Tipo</th><th>Quantidade</th><th>Saldo anterior</th><th>Saldo posterior</th><th>Detalhes</th></tr></thead><tbody>
       ${(movements.data || []).map(row => `<tr><td>${esc(timestamp(row.registrado_em))}</td><td>${esc(labels[row.tipo] || row.tipo)}</td>
         <td>${esc(row.quantidade)} ${esc(row.unidade)}</td><td>${esc(row.saldo_anterior)}</td><td>${esc(row.saldo_posterior)}</td>
-        <td>${esc([row.custo != null ? brl(row.custo) : "", row.fornecedor || "", row.observacoes || ""].filter(Boolean).join(" · ") || "—")}</td></tr>`).join("")}
+        <td>${esc([
+          row.local_origem_id ? `De: ${localById.get(row.local_origem_id) || "local"}` : "",
+          row.local_destino_id ? `Para: ${localById.get(row.local_destino_id) || "local"}` : "",
+          lotById.get(row.lote_id)?.codigo ? `Lote: ${lotById.get(row.lote_id).codigo}` : "",
+          row.custo != null ? brl(row.custo) : "", row.fornecedor || "", row.observacoes || ""
+        ].filter(Boolean).join(" · ") || "—")}</td></tr>`).join("")}
       ${movements.data?.length ? "" : `<tr><td colspan="6" class="empty">Ainda não há movimentações registradas.</td></tr>`}
       </tbody></table></div>
       <h3>Compras registradas</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Quantidade</th><th>Valor pago</th><th>Vendedor</th><th>Observações</th></tr></thead><tbody>
@@ -502,13 +660,12 @@ export async function renderItens() {
     draw();
   };
   root.querySelector(".inventory-results").addEventListener("click", event => {
-    const button = event.target.closest("[data-edit],[data-use],[data-replenish],[data-history],[data-delete],[data-assets]");
+    const button = event.target.closest("[data-edit],[data-stock],[data-history],[data-delete],[data-assets]");
     if (!button) return;
-    const item = items.find(row => row.id === (button.dataset.edit || button.dataset.use || button.dataset.replenish || button.dataset.history || button.dataset.delete || button.dataset.assets));
+    const item = items.find(row => row.id === (button.dataset.edit || button.dataset.stock || button.dataset.history || button.dataset.delete || button.dataset.assets));
     if (button.dataset.assets) void run(() => openPatrimonio(item, aquariums)).catch(() => {});
+    if (button.dataset.stock) void run(() => openStock(item)).catch(() => {});
     if (button.dataset.edit) run(() => openForm(item));
-    if (button.dataset.use) run(() => openUse(item));
-    if (button.dataset.replenish) run(() => openReplenish(item));
     if (button.dataset.history) run(() => openHistory(item));
     if (button.dataset.delete) run(() => deleteItem(item));
   });
