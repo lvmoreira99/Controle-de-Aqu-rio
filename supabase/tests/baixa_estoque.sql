@@ -20,7 +20,7 @@ BEGIN
   BEGIN
     PERFORM public.dar_baixa_consumivel(item, 6);
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'Saldo insuficiente para esta baixa' THEN RAISE; END IF;
+    IF SQLERRM <> 'Saldo insuficiente neste local ou lote.' THEN RAISE; END IF;
     rejected := true;
   END;
   IF NOT rejected OR (SELECT quantidade_atual FROM public.itens WHERE id = item) <> 5 THEN
@@ -36,7 +36,7 @@ BEGIN
   BEGIN
     PERFORM public.dar_baixa_consumivel(item, NULL);
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'Quantidade inválida' THEN RAISE; END IF;
+    IF SQLERRM <> 'Informe uma quantidade positiva com até três casas decimais.' THEN RAISE; END IF;
     rejected := true;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'Quantidade nula não foi rejeitada'; END IF;

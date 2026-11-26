@@ -497,7 +497,7 @@ RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
 DECLARE
   item public.itens%ROWTYPE;
-  local_id uuid;
+  v_local_id uuid;
   lote uuid;
   contexto_anterior text := current_setting('aquario.estoque_contexto', true);
   op uuid := gen_random_uuid();
@@ -509,9 +509,9 @@ BEGIN
   IF NOT FOUND OR item.natureza_estoque <> 'consumivel' THEN RAISE EXCEPTION 'Consumível não encontrado.'; END IF;
   IF p_local_id IS NULL THEN
     INSERT INTO public.itens_estoque_locais (user_id, nome) VALUES (auth.uid(), 'Estoque principal')
-    ON CONFLICT (user_id, nome) DO UPDATE SET nome = excluded.nome RETURNING id INTO local_id;
+    ON CONFLICT (user_id, nome) DO UPDATE SET nome = excluded.nome RETURNING id INTO v_local_id;
   ELSE
-    SELECT id INTO local_id FROM public.itens_estoque_locais WHERE id = p_local_id AND user_id = auth.uid();
+    SELECT id INTO v_local_id FROM public.itens_estoque_locais WHERE id = p_local_id AND user_id = auth.uid();
     IF NOT FOUND THEN RAISE EXCEPTION 'Local de estoque não encontrado.'; END IF;
   END IF;
   IF coalesce(p_controlar_lote, false) THEN
@@ -530,16 +530,16 @@ BEGIN
   PERFORM set_config('aquario.estoque_contexto', jsonb_build_object(
     'item_id', item.id, 'tipo', 'entrada', 'custo', p_valor_pago,
     'data', coalesce(p_data_compra, current_date), 'fornecedor', p_fornecedor,
-    'observacoes', p_observacoes, 'local_destino_id', local_id, 'lote_id', lote,
+    'observacoes', p_observacoes, 'local_destino_id', v_local_id, 'lote_id', lote,
     'operacao_id', op)::text, true);
   IF lote IS NULL THEN
     INSERT INTO public.itens_estoque_saldos (user_id, item_id, local_id, quantidade)
-    VALUES (auth.uid(), item.id, local_id, p_quantidade)
+    VALUES (auth.uid(), item.id, v_local_id, p_quantidade)
     ON CONFLICT (item_id, local_id) WHERE lote_id IS NULL AND unidade_id IS NULL
     DO UPDATE SET quantidade = itens_estoque_saldos.quantidade + excluded.quantidade;
   ELSE
     INSERT INTO public.itens_estoque_saldos (user_id, item_id, local_id, lote_id, quantidade)
-    VALUES (auth.uid(), item.id, local_id, lote, p_quantidade)
+    VALUES (auth.uid(), item.id, v_local_id, lote, p_quantidade)
     ON CONFLICT (item_id, local_id, lote_id) WHERE lote_id IS NOT NULL
     DO UPDATE SET quantidade = itens_estoque_saldos.quantidade + excluded.quantidade;
   END IF;

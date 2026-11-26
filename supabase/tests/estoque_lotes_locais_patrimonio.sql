@@ -10,6 +10,7 @@ BEGIN
   VALUES
     (u, 'estoque-' || u::text || '@example.invalid', jsonb_build_object('full_name', 'Teste Estoque')),
     (outro, 'estoque-' || outro::text || '@example.invalid', jsonb_build_object('full_name', 'Outro Usuário'));
+  UPDATE public.profiles SET telefone = '11999999999' WHERE id IN (u, outro);
   PERFORM set_config('request.jwt.claim.sub', u::text, true);
   PERFORM set_config('teste.outro_usuario', outro::text, true);
 END
@@ -30,8 +31,7 @@ DECLARE
   total numeric;
   rejeitado boolean;
 BEGIN
-  SELECT id INTO local_principal FROM public.itens_estoque_locais
-  WHERE user_id = auth.uid() AND nome = 'Estoque principal';
+  local_principal := public.criar_local_estoque('Estoque principal');
   local_secundario := public.criar_local_estoque('Armário de manutenção');
 
   INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)

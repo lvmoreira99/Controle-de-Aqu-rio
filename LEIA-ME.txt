@@ -23,7 +23,7 @@ SUPABASE
 - A migration supabase/migrations/20261127050000_historico_saldos_itens.sql inicia um histórico de alterações do saldo, com acesso de leitura restrito ao proprietário. Saldos já existentes são registrados como ponto inicial, sem presumir operações anteriores. Ao excluir um item, seus movimentos permanecem no backup, identificados pelo nome registrado; a exclusão da conta continua removendo os dados do usuário.
 - A migration supabase/migrations/20261128010000_patrimonio_itens.sql adiciona unidades patrimoniais e registros de manutenção, reparo e calibração, com verificação de proprietário e acesso restrito.
 - A migration supabase/migrations/20261128020000_controles_complementares_itens.sql permite classificar cada item em vários controles, sem alterar os saldos existentes. As classificações começam vazias nos itens anteriores e não ativam automaticamente as funcionalidades ainda pendentes.
-- A migration supabase/migrations/20261128030000_estoque_lotes_locais_patrimonio.sql implementa lotes, validade, locais e movimentos de estoque; sincroniza o saldo agregado com os saldos por local/lote/unidade e integra o patrimônio sem duplicar unidades. Ela deve ser aplicada somente depois de validar o projeto Supabase existente.
+- A migration supabase/migrations/20261128030000_estoque_lotes_locais_patrimonio.sql implementa lotes, validade, locais e movimentos de estoque; sincroniza o saldo agregado com os saldos por local/lote/unidade e integra o patrimônio sem duplicar unidades. Foi aplicada ao projeto Controle de Aquário pelo SQL Editor e registrada no histórico de migrations como versão 20261128030000, na mesma transação.
 - O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
 - A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
@@ -54,6 +54,7 @@ VALIDAÇÕES E DADOS
 - O teste SQL em supabase/tests/patrimonio_itens.sql verifica eventos de patrimônio, datas e isolamento entre usuários; seus registros são revertidos.
 - O teste SQL em supabase/tests/controles_complementares_itens.sql verifica classificações combinadas e valores inválidos; seus registros são revertidos.
 - O teste SQL em supabase/tests/estoque_lotes_locais_patrimonio.sql verifica entradas, FEFO, lotes vencidos, transferências, descarte e integração patrimonial; todos os dados temporários são revertidos.
+- Após a migration de estoque, os seis testes SQL acima foram executados com sucesso no projeto Controle de Aquário; seus usuários e registros de teste foram revertidos.
 - Valores monetários usam BRL; datas são exibidas em pt-BR.
 - Os relatórios JSON/CSV leem apenas tabelas autorizadas pela RLS e incluem locais, lotes e saldos. Os CSVs são separados por tabela, usam “;” e BOM UTF-8.
 - A ficha técnica abre uma página própria para impressão/Salvar como PDF.
