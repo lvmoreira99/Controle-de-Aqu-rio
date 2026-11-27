@@ -8,7 +8,7 @@
 - O backend e os dados usam Supabase: PostgreSQL, Auth, Storage, RLS, migrations SQL e, quando aplicável, Edge Functions em `supabase/functions/`. Se necessario também usa triggers.
 
 ## Supabase e banco de dados
-- O MCP `supabase-aquario` está configurado no workspace. Antes de escrever ou alterar queries, testes SQL ou migrations, consulte por MCP o schema, as colunas, as políticas de RLS e o estado atual do projeto. Não deduza nomes nem suponha que uma migration esteja aplicada.
+- O MCP `supabase-aquario` está configurado no workspace. Antes de escrever ou alterar queries, testes SQL ou migrations, consulte por MCP o schema, as colunas, as políticas de RLS e o estado atual do projeto. Não deduza nomes nem suponha que uma migration esteja aplicada.Consulte o MCP apenas quando a tarefa envolver banco de dados, queries ou Edge Functions, caso não envolva não o acione.
 - `schema.sql` é um snapshot histórico destinado à instalação em um projeto vazio; não o execute no projeto existente nem reaplique migrations já instaladas. Confira o histórico e o estado atuais antes de propor ou executar alterações no banco.
 - Não execute SQL mutável, aplique migrations nem altere dados no Supabase remoto sem pedido explícito do usuário. Ao preparar mudanças, prefira uma migration incremental compatível com os dados existentes e inclua validações e testes SQL pertinentes.
 - Mantenha o isolamento por usuário com RLS e as verificações de propriedade já adotadas. Nunca exponha `service_role`, senhas ou outros segredos no frontend. A chave publishable/anon é pública; não a trate como substituta das políticas de RLS.
