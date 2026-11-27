@@ -13,7 +13,7 @@ BEGIN
   VALUES (u, 'teste-' || u::text || '@example.invalid',
     jsonb_build_object('full_name', 'Teste', 'phone', '21999999999'));
   PERFORM set_config('request.jwt.claim.sub', u::text, true);
-  INSERT INTO public.itens (user_id, nome, categoria, natureza_estoque, quantidade_atual)
+  INSERT INTO public.itens (user_id, subcategoria_item, categoria, natureza_estoque, quantidade_atual)
   VALUES (u, 'Teste estoque', 'consumivel', 'consumivel', 5)
   RETURNING id INTO item;
 

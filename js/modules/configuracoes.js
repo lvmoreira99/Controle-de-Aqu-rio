@@ -167,7 +167,7 @@ export async function renderConfiguracoes() {
         aquariumOptions(),
         supabase.from("fauna_saldos").select("aquario_id,quantidade,grupo_id"),
         supabase.from("fauna_grupos").select("id,nome_popular,categoria_fauna"),
-        supabase.from("itens").select("*").order("nome"),
+        supabase.from("itens").select("*").order("subcategoria_item"),
         supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
         supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
         supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false })
@@ -194,7 +194,7 @@ export async function renderConfiguracoes() {
         <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade ativa</th></tr></thead><tbody>
         ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id && Number(row.quantidade) > 0).map(row => `<tr>${cell(faunaById.get(row.grupo_id)?.nome_popular)}${cell(faunaById.get(row.grupo_id)?.categoria_fauna)}${cell(row.quantidade)}</tr>`).join("") || `<tr><td colspan="3">Sem registros.</td></tr>`}</tbody></table>
         <h3>Itens</h3><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Potência</th></tr></thead><tbody>
-        ${(itemsResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.nome)}${cell(row.categoria)}${cell(row.status)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
+        ${(itemsResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.subcategoria_item)}${cell(row.categoria)}${cell(row.status)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
       </section>`;
     }).join("");
     const standaloneItems = (itemsResult.data || []).filter(row => !row.aquario_id);
@@ -208,7 +208,7 @@ export async function renderConfiguracoes() {
       <h1>Controle de Aquário — Ficha técnica</h1><p>${esc(profile.nome)} · ${esc(profile.email)} · Gerada em ${new Date().toLocaleString("pt-BR")}</p>
       ${aquariumCards || "<p>Nenhum aquário cadastrado.</p>"}
       ${standaloneItems.length ? `<section><h2>Itens sem aquário vinculado</h2><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Quantidade</th></tr></thead><tbody>
-      ${standaloneItems.map(row => `<tr>${cell(row.nome)}${cell(row.categoria)}${cell(row.status)}${cell(row.quantidade_atual)}</tr>`).join("")}</tbody></table></section>` : ""}
+      ${standaloneItems.map(row => `<tr>${cell(row.subcategoria_item)}${cell(row.categoria)}${cell(row.status)}${cell(row.quantidade_atual)}</tr>`).join("")}</tbody></table></section>` : ""}
       <section><h2>Rotinas futuras</h2><table><thead><tr><th>Rotina</th><th>Aquário</th><th>Próxima execução</th><th>Frequência</th></tr></thead><tbody>${maintenance || `<tr><td colspan="4">Sem rotinas ativas.</td></tr>`}</tbody></table></section>
       <section><h2>Despesas registradas</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Valor</th></tr></thead><tbody>${expenseRows || `<tr><td colspan="4">Sem despesas.</td></tr>`}</tbody></table></section>
       </body></html>`);

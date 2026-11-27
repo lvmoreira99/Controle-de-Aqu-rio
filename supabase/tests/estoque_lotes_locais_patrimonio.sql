@@ -34,7 +34,7 @@ BEGIN
   local_principal := public.criar_local_estoque('Estoque principal');
   local_secundario := public.criar_local_estoque('Armário de manutenção');
 
-  INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque, quantidade_atual, unidade_medida)
   VALUES ('Bomba patrimonial', 'equipamento', 'fixo', 2, 'un')
   RETURNING id INTO item_patrimonio;
   INSERT INTO public.itens_unidades (item_id, identificacao, local_id)
@@ -69,7 +69,7 @@ BEGIN
     RAISE EXCEPTION 'Uma transferência patrimonial gerou registros duplicados';
   END IF;
 
-  INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque, quantidade_atual, unidade_medida)
   VALUES ('Unidade nova', 'equipamento', 'fixo', 0, 'un')
   RETURNING id INTO item_novo;
   INSERT INTO public.itens_unidades (item_id, identificacao, local_id)
@@ -78,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'Nova unidade patrimonial não foi adicionada ao saldo';
   END IF;
 
-  INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque, quantidade_atual, unidade_medida)
   VALUES ('Ração teste', 'consumivel', 'consumivel', 0, 'g')
   RETURNING id INTO item_consumivel;
   lote_vencido := public.registrar_entrada_estoque(

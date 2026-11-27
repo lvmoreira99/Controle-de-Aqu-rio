@@ -23,7 +23,7 @@ export async function openPatrimonio(item, aquariums) {
   const locations = locationsResult.data || [];
   const locationById = new Map(locations.map(location => [location.id, location.nome]));
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium.nome]));
-  const container = modal(`Unidades — ${item.nome}`, `<p class="muted">Cada unidade física é contabilizada no saldo do item. Cadastrar uma unidade converte uma unidade genérica existente, sem duplicar o total.</p>
+  const container = modal(`Unidades — ${item.subcategoria_item}`, `<p class="muted">Cada unidade física é contabilizada no saldo do item. Cadastrar uma unidade converte uma unidade genérica existente, sem duplicar o total.</p>
     <button class="btn primary" type="button" id="unit-add">+ Nova unidade</button>
     <div class="tablewrap"><table><thead><tr><th>Identificação</th><th>Série</th><th>Local / aquário</th><th>Situação</th><th>Ações</th></tr></thead><tbody>
       ${units.map(unit => `<tr><td>${esc(unit.identificacao)}</td><td>${esc(unit.numero_serie || "—")}</td>

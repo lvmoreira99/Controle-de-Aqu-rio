@@ -113,6 +113,28 @@ const controlTypes = [
   { value: "ferramenta", label: "Ferramenta / utensílio" },
   { value: "instrumento", label: "Instrumento de medição" }
 ];
+const validityGroups = new Set(["testes_medicao", "quimicos_suplementos", "alimentacao"]);
+const groupPart = value => (value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+export const itemGroupKey = item => JSON.stringify([
+  item.grupo_item, groupPart(item.categoria_item), groupPart(item.subcategoria_item)
+]);
+export function groupItems(items) {
+  const grouped = new Map();
+  for (const item of items) {
+    const key = itemGroupKey(item);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(item);
+  }
+  return [...grouped].map(([key, records]) => ({ key, records }));
+}
+export function itemBalances(records) {
+  const balances = new Map();
+  for (const item of records) {
+    const unit = item.unidade_medida || "un";
+    balances.set(unit, (balances.get(unit) || 0) + Number(item.quantidade_atual || 0));
+  }
+  return [...balances].map(([unit, quantity]) => `${quantity} ${unit}`).join(" · ");
+}
 
 export function configureItemSuggestions(groupInput, categoryInput, itemInput, items) {
   const categoryList = createSuggestionList(categoryInput);
@@ -122,7 +144,7 @@ export function configureItemSuggestions(groupInput, categoryInput, itemInput, i
   const updateItems = () => {
     const groupItems = itemSuggestionsByGroup[groupInput.value];
     const category = normalizeSuggestion(categoryInput.value);
-    itemLabel.textContent = groupItems ? "Item" : "Subcategoria";
+    itemLabel.textContent = "Item";
     itemInput.placeholder = groupItems
       ? category ? "Escolha ou digite um item" : "Selecione uma categoria primeiro"
       : "";
@@ -162,20 +184,20 @@ export async function renderItens() {
       <button class="btn primary" id="item-add"><i class="fa-solid fa-plus"></i> Novo item</button>
     </div>
     <section class="kpi-grid" id="item-kpis"></section>
-    <div class="toolbar"><input class="search" id="item-search" type="search" placeholder="Buscar nome, marca, modelo ou código...">
+    <div class="toolbar"><input class="search" id="item-search" type="search" placeholder="Buscar item, marca ou modelo...">
       <select class="search" id="item-aquarium"><option value="">Todos os aquários</option></select>
       <select class="search" id="item-group" aria-label="Filtrar por grupo"><option value="">Todos os grupos</option>
         ${groups.map(group => `<option value="${group.value}">${group.label}</option>`).join("")}
         <option value="__unclassified">Sem grupo</option></select>
       <select class="search" id="item-category" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
-      <select class="search" id="item-subcategory" aria-label="Filtrar por subcategoria"><option value="">Todas as subcategorias</option></select>
+      <select class="search" id="item-subcategory" aria-label="Filtrar por item"><option value="">Todos os itens</option></select>
       <select class="search" id="item-control" aria-label="Filtrar por controle"><option value="">Todos os controles</option><option value="fixo">Reutilizável</option><option value="consumivel">Consumível</option>
         ${controlTypes.map(type => `<option value="controle-${type.value}">${type.label}</option>`).join("")}</select>
       <select class="search" id="item-status" aria-label="Filtrar por status"><option value="">Todos os status</option>${statuses.map(status => `<option value="${status.value}">${status.label}</option>`).join("")}</select>
-      <select class="search" id="item-sort" aria-label="Ordenar itens"><option value="recent">Mais recentes</option><option value="name">Nome</option><option value="quantity">Quantidade</option><option value="cost">Custo</option></select>
+      <select class="search" id="item-sort" aria-label="Ordenar itens"><option value="recent">Mais recentes</option><option value="name">Item</option><option value="cost">Custo</option></select>
       <button class="btn" type="button" id="item-view-toggle">Ver em grade</button></div>
-    <div class="inventory-results"><section class="card tablewrap" id="item-list"><table><thead><tr><th>Item</th><th>Categoria</th><th>Aquário</th><th>Qtd.</th><th>Potência</th><th>Custo</th><th>Status</th><th>Ações</th></tr></thead>
-      <tbody id="item-rows"><tr><td colspan="8" class="empty">Carregando...</td></tr></tbody></table></section>
+    <div class="inventory-results"><section class="card tablewrap" id="item-list"><table><thead><tr><th>Item</th><th>Categoria</th><th>Aquário</th><th>Qtd.</th><th>Custo</th><th>Compras</th><th>Ações</th></tr></thead>
+      <tbody id="item-rows"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody></table></section>
       <section id="item-grid" class="inventory-grid" hidden></section></div>`;
   const [aquariums, itemsResult] = await Promise.all([
     aquariumOptions(),
@@ -189,6 +211,7 @@ export async function renderItens() {
   aquariumFilter.value = aquariums.some(aquarium => aquarium.id === state.aquarioId) ? state.aquarioId : "";
   let items = itemsResult.data || [];
   let gridView = false;
+  let visibleGroups = [];
   const categoryLabel = item => item.categoria_item || categories.find(option => option.value === item.categoria)?.label || item.categoria;
 
   const draw = async () => {
@@ -204,13 +227,12 @@ export async function renderItens() {
     const category = categoryFilter.value;
     const subcategoryFilter = root.querySelector("#item-subcategory");
     const selectedSubcategory = subcategoryFilter.value;
-    const hasItemSuggestions = Boolean(itemSuggestionsByGroup[group]);
-    subcategoryFilter.setAttribute("aria-label", hasItemSuggestions ? "Filtrar por item" : "Filtrar por subcategoria");
+    subcategoryFilter.setAttribute("aria-label", "Filtrar por item");
     const subcategories = [...new Set(items.filter(item =>
       (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
       (!category || categoryLabel(item) === category)).map(item => item.subcategoria_item).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
-    subcategoryFilter.innerHTML = `<option value="">${hasItemSuggestions ? "Todos os itens" : "Todas as subcategorias"}</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
+    subcategoryFilter.innerHTML = `<option value="">Todos os itens</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
     subcategoryFilter.value = subcategories.includes(selectedSubcategory) ? selectedSubcategory : "";
     const subcategory = subcategoryFilter.value;
     const control = root.querySelector("#item-control").value;
@@ -221,15 +243,15 @@ export async function renderItens() {
       (!control || (control.startsWith("controle-")
         ? (item.controles_item || []).includes(control.slice("controle-".length))
         : item.natureza_estoque === control)) && (!status || item.status === status) && (!query ||
-      `${item.nome} ${item.categoria} ${item.categoria_item || ""} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.sku || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
+      `${item.categoria} ${item.categoria_item || ""} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
     const sort = root.querySelector("#item-sort").value;
-    if (sort === "name") visible.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    if (sort === "quantity") visible.sort((a, b) => Number(a.quantidade_atual) - Number(b.quantidade_atual));
+    if (sort === "name") visible.sort((a, b) => a.subcategoria_item.localeCompare(b.subcategoria_item, "pt-BR"));
     if (sort === "cost") visible.sort((a, b) => Number(a.custo_aquisicao) - Number(b.custo_aquisicao));
+    visibleGroups = groupItems(visible);
     const contextItems = items.filter(item => !aquariumId || item.aquario_id === aquariumId);
     root.querySelector("#item-kpis").innerHTML = [
-      ["Itens cadastrados", contextItems.length],
-      ["Equipamentos", contextItems.filter(item => item.grupo_item === "equipamentos" || (!item.grupo_item && item.categoria === "equipamento")).length],
+      ["Itens cadastrados", groupItems(contextItems).length],
+      ["Equipamentos", groupItems(contextItems.filter(item => item.grupo_item === "equipamentos")).length],
       ["Estoque baixo", contextItems.filter(item => item.natureza_estoque === "consumivel" && item.status !== "descartado" && Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta)).length]
     ].map(([label, count]) => `<div class="card kpi"><span>${label}</span><strong>${count}</strong></div>`).join("");
     const tbody = root.querySelector("#item-rows");
@@ -237,33 +259,31 @@ export async function renderItens() {
     root.querySelector("#item-list").hidden = gridView;
     cards.hidden = !gridView;
     if (!visible.length) {
-      tbody.innerHTML = `<tr><td colspan="8" class="empty">Nenhum item encontrado.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="empty">Nenhum item encontrado.</td></tr>`;
       cards.innerHTML = `<p class="empty">Nenhum item encontrado.</p>`;
       return;
     }
-    const actions = item => `<div class="row-actions">
-      <button class="btn" data-edit="${esc(item.id)}">Editar</button>
-      ${item.natureza_estoque === "consumivel" ? `<button class="btn" data-stock="${esc(item.id)}">Estoque e lotes</button>` : ""}
-      <button class="btn" data-assets="${esc(item.id)}">Unidades</button>
-      <button class="btn" data-history="${esc(item.id)}">Histórico</button>
-      <button class="btn danger" data-delete="${esc(item.id)}">Excluir</button></div>`;
-    tbody.innerHTML = visible.map(item => `<tr>
-      <td><div class="fauna-name">${item.storage_path ? `<img data-item-photo="${esc(item.id)}" alt="" loading="lazy">` : ""}
-        <span>${esc(item.nome)}${item.natureza_estoque === "consumivel" && Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta) ? `<small class="low-stock">Estoque baixo</small>` : ""}</span></div></td>
-      <td>${esc(groups.find(option => option.value === item.grupo_item)?.label || item.grupo_item || "Sem grupo")}
-        <small class="item-category-detail">${esc(categoryLabel(item))}</small></td>
-      <td>${esc(aquariumById.get(item.aquario_id)?.nome || "—")}</td>
-      <td>${Number(item.quantidade_atual)} ${esc(item.unidade_medida || "un")}</td>
-      <td>${Number(item.potencia_watts || 0)} W · ${Number(item.horas_uso_dia || 0)} h/dia</td>
-      <td>${brl(item.custo_aquisicao)}</td><td><span class="badge">${esc(statuses.find(option => option.value === item.status)?.label || item.status)}</span></td>
-      <td>${actions(item)}</td></tr>`).join("");
-    cards.innerHTML = visible.map(item => `<article class="card section-card">
-      <div class="fauna-name">${item.storage_path ? `<img data-item-photo="${esc(item.id)}" alt="" loading="lazy">` : ""}
-        <strong>${esc(item.nome)}</strong></div>
-      <p class="muted">${esc(groups.find(group => group.value === item.grupo_item)?.label || "Sem grupo")} · ${esc(categoryLabel(item))}</p>
-      <p>${esc(item.quantidade_atual)} ${esc(item.unidade_medida || "un")} · ${esc(statuses.find(status => status.value === item.status)?.label || item.status)}</p>
-      <p class="muted">${esc(aquariumById.get(item.aquario_id)?.nome || "Sem aquário")} · ${brl(item.custo_aquisicao)}</p>
-      ${actions(item)}</article>`).join("");
+    tbody.innerHTML = visibleGroups.map((group, index) => {
+      const item = group.records[0];
+      const photo = group.records.find(row => row.storage_path);
+      return `<tr><td><div class="fauna-name">${photo ? `<img data-item-photo="${esc(photo.id)}" alt="" loading="lazy">` : ""}
+        <span>${esc(item.subcategoria_item)}</span></div></td>
+        <td>${esc(groups.find(option => option.value === item.grupo_item)?.label || item.grupo_item || "Sem grupo")}<small class="item-category-detail">${esc(categoryLabel(item))}</small></td>
+        <td>${esc([...new Set(group.records.map(row => aquariumById.get(row.aquario_id)?.nome).filter(Boolean))].join(" · ") || "—")}</td>
+        <td>${esc(itemBalances(group.records))}</td>
+        <td>${brl(group.records.reduce((sum, row) => sum + Number(row.custo_aquisicao || 0), 0))}</td>
+        <td>${group.records.length} compra(s)</td><td><button class="btn" data-item-group-details="${index}">Ver detalhes</button></td></tr>`;
+    }).join("");
+    cards.innerHTML = visibleGroups.map((group, index) => {
+      const item = group.records[0];
+      const photo = group.records.find(row => row.storage_path);
+      return `<article class="card section-card">
+        <div class="fauna-name">${photo ? `<img data-item-photo="${esc(photo.id)}" alt="" loading="lazy">` : ""}
+          <strong>${esc(item.subcategoria_item)}</strong></div>
+        <p class="muted">${esc(groups.find(option => option.value === item.grupo_item)?.label || "Sem grupo")} · ${esc(categoryLabel(item))}</p>
+        <p>${esc(itemBalances(group.records))} · ${group.records.length} compra(s)</p>
+        <button class="btn" data-item-group-details="${index}">Ver detalhes</button></article>`;
+    }).join("");
     await Promise.all(visible.filter(item => item.storage_path).map(async item => {
       const url = await signedMediaUrl(item.storage_path);
       root.querySelectorAll(`[data-item-photo="${CSS.escape(item.id)}"]`).forEach(image => { image.src = url; });
@@ -271,13 +291,16 @@ export async function renderItens() {
   };
 
   const fields = [
-    { name: "nome", label: "Nome", required: true },
-    { name: "grupo_item", label: "Grupo", type: "select", placeholder: "Selecione um grupo", options: groups },
-    { name: "categoria_item", label: "Categoria", placeholder: "Escolha ou digite uma categoria" },
-    { name: "subcategoria_item", label: "Subcategoria" },
+    { name: "grupo_item", label: "Grupo", type: "select", required: true, placeholder: "Selecione um grupo", options: groups },
+    { name: "categoria_item", label: "Categoria", required: true, placeholder: "Escolha ou digite uma categoria" },
+    { name: "subcategoria_item", label: "Item", required: true },
     { name: "marca", label: "Marca" },
     { name: "modelo", label: "Modelo" },
-    { name: "sku", label: "Código / SKU" },
+    { name: "custo_unitario", label: "Valor unitário (R$)", type: "number", min: 0, step: "0.01" },
+    { name: "custo_aquisicao", label: "Valor total (R$)", type: "number", min: 0, step: "0.01" },
+    { name: "data_compra", label: "Data da compra", type: "date", required: true, value: localDate() },
+    { name: "quantidade_atual", label: "Quantidade da compra", type: "number", min: 0.001, step: "0.001", value: 1, required: true },
+    { name: "data_validade", label: "Data de validade (opcional)", type: "date" },
     { name: "natureza_estoque", label: "Controle atual", type: "select", required: true, placeholder: "Selecione o controle", options: [
       { value: "fixo", label: "Item reutilizável / equipamento" }, { value: "consumivel", label: "Consumível / estoque" }
     ] },
@@ -291,21 +314,20 @@ export async function renderItens() {
     { name: "especificacao_tecnica", label: "Especificação técnica", type: "textarea", rows: 2, fullWidth: true },
     { name: "potencia_watts", label: "Potência (W)", type: "number", min: 0, step: "0.01", value: 0 },
     { name: "horas_uso_dia", label: "Uso diário", type: "select", value: 0, options: [0, 1, 2, 3, 6, 8, 12, 24].map(value => ({ value, label: `${value} h` })) },
-    { name: "quantidade_atual", label: "Quantidade inicial", type: "number", min: 0, step: "0.001", value: 1 },
     { name: "unidade_medida", label: "Unidade", value: "un" },
     { name: "quantidade_minima_alerta", label: "Estoque mínimo para alerta", type: "number", min: 0, step: "0.01", value: 0 },
-    { name: "custo_aquisicao", label: "Custo de aquisição (R$)", type: "number", min: 0, step: "0.01", value: 0 },
     { name: "local_compra_vendedor", label: "Vendedor / local de compra" },
     { name: "status", label: "Status", type: "select", value: "em_uso", options: statuses },
     { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
   ];
 
-  const openForm = async (existing, selectedGroup = "") => {
+  const openForm = async (existing, selectedGroup = "", groupDefaults = null) => {
     await formModal({
       title: existing ? "Editar item" : "Novo item",
       fields,
       record: {
-        ...(existing || { grupo_item: selectedGroup }),
+        ...(existing || { grupo_item: selectedGroup, ...groupDefaults }),
+        ...(existing ? { quantidade_atual: existing.quantidade_compra } : {}),
         ...Object.fromEntries(controlTypes.map(type => [
           `controle_${type.value}`, (existing?.controles_item || []).includes(type.value)
         ]))
@@ -314,12 +336,26 @@ export async function renderItens() {
         const quantity = modalRoot.querySelector('[name="quantidade_atual"]');
         if (existing) {
           quantity.readOnly = true;
-          quantity.closest(".field").insertAdjacentHTML("beforeend", '<small class="muted">O saldo é atualizado por entradas, consumo, transferências e ajustes.</small>');
-          quantity.closest(".field").querySelector("label").textContent = "Saldo total atual";
+          quantity.closest(".field").insertAdjacentHTML("beforeend", `<small class="muted">Quantidade original; saldo atual: ${esc(existing.quantidade_atual)} ${esc(existing.unidade_medida)}.</small>`);
         }
         const groupInput = modalRoot.querySelector('[name="grupo_item"]');
         const categoryInput = modalRoot.querySelector('[name="categoria_item"]');
-        if (!existing) groupInput.required = true;
+        const validity = modalRoot.querySelector('[name="data_validade"]');
+        const nature = modalRoot.querySelector('[name="natureza_estoque"]');
+        const unitCost = modalRoot.querySelector('[name="custo_unitario"]');
+        const totalCost = modalRoot.querySelector('[name="custo_aquisicao"]');
+        let totalManuallyEdited = existing
+          ? Math.abs(Number(existing.custo_aquisicao || 0) - Number(existing.quantidade_compra || 0) * Number(existing.custo_unitario || 0)) > 0.009
+          : false;
+        const calculateTotal = () => {
+          if (!totalManuallyEdited && unitCost.value !== "") totalCost.value = (Number(quantity.value || 0) * Number(unitCost.value || 0)).toFixed(2);
+        };
+        quantity.addEventListener("input", calculateTotal);
+        unitCost.addEventListener("input", () => { totalManuallyEdited = false; calculateTotal(); });
+        totalCost.addEventListener("input", () => {
+          totalManuallyEdited = true;
+          if (totalCost.value !== "" && Number(quantity.value) > 0) unitCost.value = (Number(totalCost.value) / Number(quantity.value)).toFixed(2);
+        });
         configureItemSuggestions(groupInput, categoryInput, modalRoot.querySelector('[name="subcategoria_item"]'), items);
         const dimensionNames = ["comprimento_cm", "largura_cm", "altura_cm"];
         const dimensionFields = dimensionNames.map(name => modalRoot.querySelector(`[name="${name}"]`).closest(".field"));
@@ -337,7 +373,14 @@ export async function renderItens() {
         attachImagePreview(fileField.querySelector('input[type="file"]'));
 
         const toggle = () => {
-          const consumable = modalRoot.querySelector('[name="natureza_estoque"]').value === "consumivel";
+          const hasValidity = validityGroups.has(groupInput.value) && Boolean(validity.value);
+          validity.closest(".field").hidden = !validityGroups.has(groupInput.value);
+          if (hasValidity) {
+            nature.value = "consumivel";
+            modalRoot.querySelector('[name="controle_validade"]').checked = true;
+          }
+          nature.disabled = hasValidity;
+          const consumable = nature.value === "consumivel";
           ["quantidade_minima_alerta"].forEach(name => {
             modalRoot.querySelector(`[name="${name}"]`).closest(".field").hidden = !consumable;
           });
@@ -347,20 +390,22 @@ export async function renderItens() {
             modalRoot.querySelector(`[name="${name}"]`).required = hasDimensions;
           });
         };
-        modalRoot.querySelector('[name="natureza_estoque"]').onchange = toggle;
+        nature.onchange = toggle;
+        groupInput.addEventListener("change", toggle);
+        validity.addEventListener("change", toggle);
         modalRoot.querySelector('[name="tem_dimensao"]').onchange = toggle;
         toggle();
 
         const form = modalRoot.querySelector("form");
         const grid = form.querySelector(".formgrid");
         const steps = [
-          { title: "Identificação", names: ["nome", "grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku", "observacoes"] },
+          { title: "Identificação e compra", names: ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "custo_unitario", "custo_aquisicao", "data_compra", "quantidade_atual", "data_validade", "observacoes"] },
           { title: "Características técnicas", names: ["tem_dimensao", "dimensoes", "especificacao_tecnica", "potencia_watts", "horas_uso_dia"] },
           { title: "Controle e gestão", names: [
             "natureza_estoque", ...controlTypes.map(type => `controle_${type.value}`),
-            "aquario_id", "quantidade_atual", "unidade_medida", "quantidade_minima_alerta", "status"
+            "aquario_id", "unidade_medida", "quantidade_minima_alerta", "status"
           ] },
-          { title: "Aquisição", names: ["custo_aquisicao", "local_compra_vendedor"] }
+          { title: "Aquisição", names: ["local_compra_vendedor"] }
         ];
         const panels = steps.map((step, index) => {
           const panel = document.createElement("section");
@@ -445,9 +490,17 @@ export async function renderItens() {
         const hasDimensions = values.tem_dimensao === true;
         const selectedControls = controlTypes.filter(type => values[`controle_${type.value}`]).map(type => type.value);
         controlTypes.forEach(type => { delete values[`controle_${type.value}`]; });
-        ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "sku"].forEach(name => {
+        ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo"].forEach(name => {
           values[name] = values[name]?.trim() || null;
         });
+        if (!validityGroups.has(values.grupo_item)) values.data_validade = null;
+        if (values.data_validade) values.natureza_estoque = "consumivel";
+        const purchaseQuantity = Number(record.id ? record.quantidade_compra : values.quantidade_atual);
+        const total = values.custo_aquisicao === null ? null : Number(values.custo_aquisicao);
+        const unit = values.custo_unitario === null ? null : Number(values.custo_unitario);
+        values.custo_unitario = unit ?? (purchaseQuantity ? Number(((total ?? 0) / purchaseQuantity).toFixed(2)) : 0);
+        values.custo_aquisicao = total ?? Number((purchaseQuantity * values.custo_unitario).toFixed(2));
+        if (!record.id) values.quantidade_compra = purchaseQuantity;
         const legacyCategory = record.categoria || (
           values.grupo_item === "equipamentos" ? "equipamento" :
           values.grupo_item === "hardscape_substratos" ? "hardscape_decoracao" :
@@ -547,7 +600,7 @@ export async function renderItens() {
     if (["consumo", "perda", "descarte", "ajuste_negativo", "transferencia"].includes(type)) {
       fields.push({ name: "lote_id", label: "Lote (opcional; vazio usa FEFO)", type: "select", options: [
         { value: "", label: "Automático / saldo sem lote" },
-        ...lotsWithBalances.map(lot => ({ value: lot.id, label: `${lot.codigo || "Lote"} · validade ${dateBR(lot.validade)} · saldo ${lot.quantidade}` }))
+        ...lots.map(lot => ({ value: lot.id, label: `${lot.codigo || "Lote"} · validade ${dateBR(lot.validade)} · saldo ${lot.quantidade}` }))
       ] });
     }
     if (type === "entrada") fields.push(
@@ -565,7 +618,7 @@ export async function renderItens() {
     fields.push({ name: "observacoes", label: "Observações", type: "textarea", rows: 2, fullWidth: true });
 
     await formModal({
-      title: `${movementLabels[type]} — ${item.nome}`,
+      title: `${movementLabels[type]} — ${item.subcategoria_item}`,
       fields,
       record: type === "entrada" ? { local: locals[0]?.id || "" } : { origem: defaultOrigin, destino: defaultDestination },
       onOpen: root => {
@@ -637,7 +690,7 @@ export async function renderItens() {
       ...lot,
       quantidade: rows.filter(row => row.lote_id === lot.id).reduce((sum, row) => sum + Number(row.quantidade || 0), 0)
     }));
-    const stockModal = modal(`Estoque — ${item.nome}`, `<p class="muted">Saldo total: <strong>${esc(item.quantidade_atual)} ${esc(item.unidade_medida || "un")}</strong>. Consumos usam FEFO (lote com validade mais próxima primeiro).</p>
+    const stockModal = modal(`Estoque — ${item.subcategoria_item}`, `<p class="muted">Saldo total: <strong>${esc(item.quantidade_atual)} ${esc(item.unidade_medida || "un")}</strong>. Consumos usam FEFO (lote com validade mais próxima primeiro).</p>
       <div class="row-actions stock-actions">
         <button class="btn primary" data-movement="entrada">+ Entrada</button>
         <button class="btn" data-movement="consumo">− Consumo</button>
@@ -652,10 +705,11 @@ export async function renderItens() {
       <div class="tablewrap"><table><thead><tr><th>Local</th><th>Lote / unidade</th><th>Validade</th><th>Saldo</th><th>Status</th></tr></thead><tbody>
       ${rows.map(row => {
         const lot = lotById.get(row.lote_id);
-        const expired = lot?.validade && lot.validade < localDate();
+        const validity = lot ? lot.validade : item.data_validade;
+        const expired = validity && validity < localDate();
         return `<tr><td>${esc(localById.get(row.local_id)?.nome || "Local removido")}</td>
           <td>${row.unidade_id ? "Unidade patrimonial" : lot ? esc(lot.codigo || "Lote") : "Sem lote"}</td>
-          <td>${dateBR(lot?.validade)}</td><td>${esc(row.quantidade)} ${esc(item.unidade_medida || "un")}</td>
+          <td>${dateBR(validity)}</td><td>${esc(row.quantidade)} ${esc(item.unidade_medida || "un")}</td>
           <td>${expired ? `<span class="badge badge-danger">Vencido</span>` : row.quantidade > 0 ? `<span class="badge badge-success">Disponível</span>` : "—"}</td></tr>`;
       }).join("")}
       ${rows.length ? "" : `<tr><td colspan="5" class="empty">Nenhum saldo neste item.</td></tr>`}
@@ -665,6 +719,11 @@ export async function renderItens() {
     stockModal.querySelectorAll("[data-movement]").forEach(button => {
       button.onclick = () => {
         const type = button.dataset.movement;
+        if (type === "entrada") {
+          stockModal.remove();
+          void run(() => openForm(null, item.grupo_item, { categoria_item: item.categoria_item, subcategoria_item: item.subcategoria_item })).catch(() => {});
+          return;
+        }
         void run(() => openMovement(item, locals, lotsWithBalances, stockModal, type, defaultOrigin, defaultDestination)).catch(() => {});
       };
     });
@@ -714,7 +773,7 @@ export async function renderItens() {
     if (lotResult.error) throw lotResult.error;
     const localById = new Map((localResult.data || []).map(row => [row.id, row.nome]));
     const lotById = new Map((lotResult.data || []).map(row => [row.id, row]));
-    modal(`Histórico — ${item.nome}`, `<h3>Movimentações de saldo</h3>
+    modal(`Histórico — ${item.subcategoria_item}`, `<h3>Movimentações de saldo</h3>
       <p class="muted">O histórico começa na instalação deste recurso; movimentações anteriores não podem ser reconstruídas.</p>
       <div class="tablewrap"><table><thead><tr><th>Data e hora</th><th>Tipo</th><th>Quantidade</th><th>Saldo anterior</th><th>Saldo posterior</th><th>Detalhes</th></tr></thead><tbody>
       ${(movements.data || []).map(row => `<tr><td>${esc(timestamp(row.registrado_em))}</td><td>${esc(labels[row.tipo] || row.tipo)}</td>
@@ -734,7 +793,7 @@ export async function renderItens() {
   };
 
   const deleteItem = async item => {
-    if (!confirm(`Excluir ${item.nome} e seu histórico de compras? Movimentações e unidades patrimoniais permanecerão apenas no backup.`)) return;
+    if (!confirm(`Excluir a compra de ${item.subcategoria_item} e seu histórico? Movimentações e unidades patrimoniais permanecerão apenas no backup.`)) return;
     await run(async () => {
       const { error } = await supabase.from("itens").delete().eq("id", item.id);
       if (error) throw error;
@@ -749,6 +808,59 @@ export async function renderItens() {
     if (error) throw error;
     items = data || [];
     await draw();
+  };
+
+  const openDetails = async key => {
+    const records = items.filter(item => itemGroupKey(item) === key);
+    if (!records.length) throw new Error("Item não encontrado. Atualize a tela.");
+    const first = records[0];
+    const ids = records.map(item => item.id);
+    const [movements, purchases] = await Promise.all([
+      supabase.from("itens_estoque_movimentos").select("*").in("item_id", ids).order("registrado_em", { ascending: false }),
+      supabase.from("itens_historico_compras").select("*").in("item_id", ids).order("data_compra", { ascending: false })
+    ]);
+    if (movements.error) throw movements.error;
+    if (purchases.error) throw purchases.error;
+    const itemById = new Map(records.map(item => [item.id, item]));
+    const purchaseRows = [
+      ...records.map(item => ({ date: item.data_compra, quantity: item.quantidade_compra, total: item.custo_aquisicao, unitCost: item.custo_unitario, item, initial: true })),
+      ...(purchases.data || []).map(purchase => ({
+        date: purchase.data_compra, quantity: purchase.quantidade_comprada, total: purchase.valor_pago,
+        unitCost: Number(purchase.quantidade_comprada) ? Number(purchase.valor_pago) / Number(purchase.quantidade_comprada) : 0,
+        item: itemById.get(purchase.item_id), initial: false
+      }))
+    ].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const dialog = modal(first.subcategoria_item, `<p class="muted">${esc(groups.find(group => group.value === first.grupo_item)?.label || first.grupo_item)} · ${esc(first.categoria_item)}</p>
+      <p><strong>Total: ${esc(itemBalances(records))}</strong></p>
+      <div class="row-actions"><button class="btn primary" data-add-purchase>+ Adicionar compra</button></div>
+      <h3>Compras</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Marca / modelo</th><th>Quantidade</th><th>Valor unitário</th><th>Total</th><th>Validade</th><th>Saldo</th><th>Ações</th></tr></thead><tbody>
+      ${purchaseRows.map(row => `<tr><td>${dateBR(row.date)}</td><td>${esc([row.item?.marca, row.item?.modelo].filter(Boolean).join(" · ") || "—")}</td>
+        <td>${esc(row.quantity)} ${esc(row.item?.unidade_medida || "un")}</td><td>${brl(row.unitCost)}</td><td>${brl(row.total)}</td>
+        <td>${row.initial ? dateBR(row.item.data_validade) : "—"}</td><td>${row.initial ? `${esc(row.item.quantidade_atual)} ${esc(row.item.unidade_medida || "un")}` : "—"}</td>
+        <td>${row.initial ? `<div class="row-actions"><button class="btn" data-edit="${esc(row.item.id)}">Editar</button>
+        ${row.item.natureza_estoque === "consumivel" ? `<button class="btn" data-stock="${esc(row.item.id)}">Estoque</button>` : ""}
+        <button class="btn" data-assets="${esc(row.item.id)}">Unidades</button><button class="btn" data-history="${esc(row.item.id)}">Histórico</button>
+        <button class="btn danger" data-delete="${esc(row.item.id)}">Excluir</button></div>` : "—"}</td></tr>`).join("")}
+      </tbody></table></div>
+      <h3>Movimentações</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Tipo</th><th>Quantidade</th><th>Observações</th></tr></thead><tbody>
+      ${(movements.data || []).map(row => `<tr><td>${esc(new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(row.registrado_em)))}</td>
+        <td>${esc(movementLabels[row.tipo] || row.tipo.replaceAll("_", " "))}</td><td>${esc(row.quantidade)} ${esc(row.unidade)}</td><td>${esc(row.observacoes || "—")}</td></tr>`).join("")}
+      ${movements.data?.length ? "" : '<tr><td colspan="4" class="empty">Nenhuma movimentação.</td></tr>'}</tbody></table></div>`);
+    dialog.querySelector("[data-add-purchase]").onclick = () => {
+      dialog.remove();
+      void run(() => openForm(null, first.grupo_item, { categoria_item: first.categoria_item, subcategoria_item: first.subcategoria_item })).catch(() => {});
+    };
+    dialog.addEventListener("click", event => {
+      const button = event.target.closest("[data-edit],[data-stock],[data-history],[data-delete],[data-assets]");
+      if (!button) return;
+      const item = itemById.get(button.dataset.edit || button.dataset.stock || button.dataset.history || button.dataset.delete || button.dataset.assets);
+      dialog.remove();
+      if (button.dataset.assets) void run(() => openPatrimonio(item, aquariums)).catch(() => {});
+      if (button.dataset.stock) void run(() => openStock(item)).catch(() => {});
+      if (button.dataset.edit) void run(() => openForm(item)).catch(() => {});
+      if (button.dataset.history) void run(() => openHistory(item)).catch(() => {});
+      if (button.dataset.delete) void run(() => deleteItem(item)).catch(() => {});
+    });
   };
 
   root.querySelector("#item-add").onclick = chooseGroup;
@@ -768,14 +880,10 @@ export async function renderItens() {
     draw();
   };
   root.querySelector(".inventory-results").addEventListener("click", event => {
-    const button = event.target.closest("[data-edit],[data-stock],[data-history],[data-delete],[data-assets]");
+    const button = event.target.closest("[data-item-group-details]");
     if (!button) return;
-    const item = items.find(row => row.id === (button.dataset.edit || button.dataset.stock || button.dataset.history || button.dataset.delete || button.dataset.assets));
-    if (button.dataset.assets) void run(() => openPatrimonio(item, aquariums)).catch(() => {});
-    if (button.dataset.stock) void run(() => openStock(item)).catch(() => {});
-    if (button.dataset.edit) run(() => openForm(item));
-    if (button.dataset.history) run(() => openHistory(item));
-    if (button.dataset.delete) run(() => deleteItem(item));
+    const group = visibleGroups[Number(button.dataset.itemGroupDetails)];
+    if (group) void run(() => openDetails(group.key)).catch(() => {});
   });
 
   await draw();

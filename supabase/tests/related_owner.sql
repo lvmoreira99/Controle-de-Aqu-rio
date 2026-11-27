@@ -22,7 +22,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', u::text, true);
   INSERT INTO public.aquarios (user_id, nome, tipo, categoria_agua, comprimento_cm, largura_cm, altura_cm, tipo_filtragem)
   VALUES (u, 'Teste Dono', 'doce_comunitario', 'doce', 50, 40, 30, 'Sump') RETURNING id INTO aquarium;
-  INSERT INTO public.itens (user_id, aquario_id, nome, categoria, natureza_estoque)
+  INSERT INTO public.itens (user_id, aquario_id, subcategoria_item, categoria, natureza_estoque)
   VALUES (u, aquarium, 'Teste Item', 'consumivel', 'consumivel') RETURNING id INTO item;
   INSERT INTO public.cronogramas_manutencao (user_id, aquario_id, titulo, frequencia_dias, proxima_execucao)
   VALUES (u, aquarium, 'Teste Rotina', 7, current_date) RETURNING id INTO routine;
@@ -36,7 +36,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', other_user::text, true);
   INSERT INTO public.aquarios (user_id, nome, tipo, categoria_agua, comprimento_cm, largura_cm, altura_cm, tipo_filtragem)
   VALUES (other_user, 'Teste Outro', 'doce_comunitario', 'doce', 50, 40, 30, 'Sump') RETURNING id INTO other_aquarium;
-  INSERT INTO public.itens (user_id, aquario_id, nome, categoria, natureza_estoque)
+  INSERT INTO public.itens (user_id, aquario_id, subcategoria_item, categoria, natureza_estoque)
   VALUES (other_user, other_aquarium, 'Outro Item', 'consumivel', 'consumivel') RETURNING id INTO other_item;
   INSERT INTO public.cronogramas_manutencao (user_id, aquario_id, titulo, frequencia_dias, proxima_execucao)
   VALUES (other_user, other_aquarium, 'Outra Rotina', 7, current_date) RETURNING id INTO other_routine;

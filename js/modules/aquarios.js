@@ -49,7 +49,7 @@ export async function renderAquarios() {
       supabase.from("aquarios").select("*").order("nome", { ascending: true }),
       supabase.from("fauna_saldos").select("aquario_id,quantidade"),
       supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-      supabase.from("itens").select("aquario_id,nome,potencia_watts,horas_uso_dia")
+      supabase.from("itens").select("aquario_id,subcategoria_item,potencia_watts,horas_uso_dia")
         .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).maybeSingle(),
       supabase.from("custos_manutencao").select("aquario_id,valor")
@@ -352,7 +352,7 @@ export async function renderAquarios() {
 
   const openDetails = async aquarium => {
     const [items, expenses, settings] = await Promise.all([
-      supabase.from("itens").select("nome,potencia_watts,horas_uso_dia").eq("aquario_id", aquarium.id)
+      supabase.from("itens").select("subcategoria_item,potencia_watts,horas_uso_dia").eq("aquario_id", aquarium.id)
         .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
       supabase.from("custos_manutencao").select("valor").eq("aquario_id", aquarium.id),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).single()

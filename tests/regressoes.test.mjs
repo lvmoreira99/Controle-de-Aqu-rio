@@ -51,8 +51,17 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   };
   const fixtures = {
     aquarios: [{ id: "a", custo_aquisicao: 100 }, { id: "b", custo_aquisicao: 200 }],
-    itens: [{ id: "item", aquario_id: "a", nome: "Filtro", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
-    itens_unidades: [{ id: "unit", item_id: "item", identificacao: "F-01", aquario_id: "a", status: "ativo", valor_compra: 50 }],
+    itens: [{ id: "item", aquario_id: "a", subcategoria_item: "Filtro", data_compra: "2026-11-02", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
+    itens_unidades: [
+      { id: "unit", item_id: "item", identificacao: "F-01", aquario_id: "a", status: "ativo", valor_compra: 50 },
+      { id: "extra", item_id: "item", identificacao: "F-02", aquario_id: "a", status: "descartado", valor_compra: 20 }
+    ],
+    itens_estoque_movimentos: [
+      { unidade_id: "unit", tipo: "patrimonio_saida", operacao_id: "conversion" },
+      { unidade_id: "unit", tipo: "patrimonio_entrada", operacao_id: "conversion" },
+      { unidade_id: "extra", tipo: "patrimonio_entrada", operacao_id: "new" },
+      { unidade_id: "extra", tipo: "patrimonio_entrada", operacao_id: "reactivation" }
+    ],
     fauna: [{ aquario_id: "a", custo_total: 10 }, { aquario_id: "b", custo_total: 500 }],
     fauna_entradas: [{ aquario_id: "a", custo_total: 20 }, { aquario_id: "b", custo_total: 600 }],
     cronogramas_manutencao: [],
@@ -72,6 +81,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
       return {
         select() { return this; },
         order() { return this; },
+        in() { return this; },
         maybeSingle() { return this; },
         insert() { return Promise.resolve({ error: writeError }); },
         then(resolve, reject) { return Promise.resolve({ data: fixtures[table], error: null }).then(resolve, reject); }
@@ -94,9 +104,9 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
 
   await module.renderFinanceiro();
   const kpis = elements.get("#finance-kpis").innerHTML;
-  assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 150/);
+  assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 262/);
   assert.match(kpis, /Investido em fauna<\/span><strong>R\$ 30/);
-  assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 10/);
+  assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 60/);
   assert.match(kpis, /7\.20 kWh/);
   assert.match(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
 
@@ -546,7 +556,7 @@ test("categorias sugerem itens do grupo sem apagar valores existentes", async ()
 
   group.value = "";
   group.emit("change");
-  assert.equal(item.label.textContent, "Subcategoria");
+  assert.equal(item.label.textContent, "Item");
   assert.equal(item.readOnly, false);
   assert.equal(item.attributes.role, undefined);
   assert.equal(item.value, "ceramica");
@@ -625,6 +635,25 @@ test("seletor pesquisável mostra opções e mantém validação e identificador
   assert.equal(saved.aquario_id, null);
 });
 
+test("itens agrupam por grupo, categoria e item, separando unidades", async () => {
+  const module = await loadModule("../js/modules/itens.js", {
+    "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
+    "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
+    "./shared.js": { aquariumOptions() {}, attachImagePreview() {}, brl() {}, createSuggestionList() {}, dateBR() {}, esc() {}, formModal() {}, localDate() {}, normalizeSuggestion() {} },
+    "./patrimonio.js": { openPatrimonio() {} }
+  });
+  const base = { grupo_item: "alimentacao", categoria_item: "Rações secas", subcategoria_item: "Flocos" };
+  const groups = module.groupItems([
+    { ...base, marca: "A", quantidade_atual: 2, unidade_medida: "un" },
+    { ...base, categoria_item: " rações  secas ", subcategoria_item: "FLOCOS", marca: "B", quantidade_atual: 3, unidade_medida: "un" },
+    { ...base, quantidade_atual: 0.5, unidade_medida: "kg" },
+    { ...base, categoria_item: "Alimentos vivos", quantidade_atual: 1, unidade_medida: "un" }
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].records.length, 3);
+  assert.equal(module.itemBalances(groups[0].records), "5 un · 0.5 kg");
+});
+
 test("item salva e filtra múltiplas classificações de controle", async () => {
   const elements = new Map();
   const root = {
@@ -642,26 +671,32 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     querySelectorAll: () => []
   };
   const items = [{
-    id: "i", nome: "Cilindro", categoria: "equipamento", natureza_estoque: "fixo",
+    id: "i", subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", categoria: "equipamento", natureza_estoque: "fixo",
     grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
+    quantidade_compra: 1, data_compra: "2026-11-26", custo_unitario: 0,
     unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
   }];
   let saved;
   const supabase = {
-    from() {
+    from(table) {
       return {
         select() { return this; },
         order() { return this; },
+        in() { return this; },
         update(values) { saved = values; return this; },
         eq() { return this; },
-        then(resolve, reject) { return Promise.resolve({ data: items, error: null }).then(resolve, reject); }
+        then(resolve, reject) { return Promise.resolve({ data: table === "itens" ? items : [], error: null }).then(resolve, reject); }
       };
     }
   };
   let form;
+  let dialog;
   const module = await loadModule("../js/modules/itens.js", {
     "../supabaseClient.js": { supabase, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
-    "../app.js": { modal() {}, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
+    "../app.js": { modal() {
+      dialog = { querySelector: () => ({}), addEventListener(name, callback) { this[name] = callback; }, remove() {} };
+      return dialog;
+    }, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
     "./shared.js": {
       aquariumOptions: async () => [], attachImagePreview() {}, brl: value => `R$ ${value}`,
       dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {},
@@ -671,13 +706,16 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   }, { document: { querySelector: () => root } });
   await module.renderItens();
   elements.get(".inventory-results").click({
-    target: { closest: () => ({ dataset: { edit: "i" } }) }
+    target: { closest: () => ({ dataset: { itemGroupDetails: "0" } }) }
   });
+  await new Promise(resolve => setImmediate(resolve));
+  dialog.click({ target: { closest: () => ({ dataset: { edit: "i" } }) } });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(form.record.controle_patrimonio, true);
   assert.equal(form.record.controle_peso, false);
   await form.onSave({
-    nome: "Cilindro", grupo_item: "equipamentos", natureza_estoque: "fixo",
+    subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", grupo_item: "equipamentos", natureza_estoque: "fixo",
+    custo_unitario: 0, custo_aquisicao: 0,
     quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
     controle_patrimonio: true, controle_peso: true
   }, form.record, { querySelector: () => ({ files: [] }), remove() {} });

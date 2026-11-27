@@ -23,7 +23,7 @@ DECLARE
   outro_aquario uuid;
   rejeitado boolean;
 BEGIN
-  INSERT INTO public.itens (nome, categoria, natureza_estoque)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque)
   VALUES ('Bomba', 'equipamento', 'fixo') RETURNING id INTO item;
   INSERT INTO public.itens_unidades (item_id, identificacao, instrumento)
   VALUES (item, 'Bomba 1', true) RETURNING id INTO unidade;

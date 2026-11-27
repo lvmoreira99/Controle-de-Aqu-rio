@@ -41,11 +41,12 @@ export async function renderFinanceiro() {
       <div class="tablewrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Categoria</th><th>Valor</th><th>Ações</th></tr></thead>
       <tbody id="cost-rows"></tbody></table></div></section>`;
 
-  const [aquariums, aquariumsResult, itemsResult, unitsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
+  const [aquariums, aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
     aquariumOptions(),
     supabase.from("aquarios").select("*"),
     supabase.from("itens").select("*"),
     supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
+    supabase.from("itens_estoque_movimentos").select("unidade_id,tipo,operacao_id,registrado_em").in("tipo", ["patrimonio_entrada", "patrimonio_saida"]).order("registrado_em", { ascending: true }),
     supabase.from("fauna").select("custo_total,aquario_id"),
     supabase.from("fauna_entradas").select("custo_total,aquario_id"),
     supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
@@ -53,12 +54,13 @@ export async function renderFinanceiro() {
     supabase.from("itens_historico_compras").select("*").order("data_compra", { ascending: false }),
     supabase.from("user_settings").select("*").maybeSingle()
   ]);
-  for (const result of [aquariumsResult, itemsResult, unitsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult]) {
+  for (const result of [aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult]) {
     if (result.error) throw result.error;
   }
   const aquariumRows = aquariumsResult.data || [];
   const items = itemsResult.data || [];
   let units = unitsResult.data || [];
+  let unitMovements = unitMovementsResult.data || [];
   const fauna = [...(faunaResult.data || []), ...(faunaEntriesResult.data || [])];
   let routines = routinesResult.data || [];
   let costs = costsResult.data || [];
@@ -72,11 +74,11 @@ export async function renderFinanceiro() {
     const trackedItemIds = new Set(units.filter(unit => unit.item_id).map(unit => unit.item_id));
     const equipment = items
       .filter(item => item.natureza_estoque === "fixo" && item.status === "em_uso" && !trackedItemIds.has(item.id))
-      .map(item => ({ ...item, equipmentName: item.nome }));
+      .map(item => ({ ...item, equipmentName: item.subcategoria_item }));
     units.filter(unit => unit.status === "ativo").forEach(unit => {
       const item = itemById.get(unit.item_id);
       if (item?.natureza_estoque === "fixo") {
-        equipment.push({ ...item, aquario_id: unit.aquario_id, equipmentName: `${item.nome} · ${unit.identificacao}` });
+        equipment.push({ ...item, aquario_id: unit.aquario_id, equipmentName: `${item.subcategoria_item} · ${unit.identificacao}` });
       }
     });
     return equipment.filter(inContext);
@@ -146,11 +148,24 @@ export async function renderFinanceiro() {
       .reduce((sum, row) => sum + Number(row.valor || 0), 0);
     const monthlyPurchases = purchases.filter(row => row.data_compra >= monthStart && row.data_compra <= monthEnd &&
       (!activeAquariumId || itemById.get(row.item_id)?.aquario_id === activeAquariumId))
-      .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0);
-    const trackedItemIds = new Set(units.filter(unit => unit.item_id).map(unit => unit.item_id));
-    const itemInvestments = items.filter(item => inContext(item) && !trackedItemIds.has(item.id))
-      .reduce((sum, item) => sum + Number(item.custo_aquisicao || 0), 0);
-    const unitInvestments = units.filter(inContext).reduce((sum, unit) => sum + Number(unit.valor_compra || 0), 0);
+      .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0) +
+      items.filter(row => inContext(row) && row.data_compra >= monthStart && row.data_compra <= monthEnd)
+        .reduce((sum, row) => sum + Number(row.custo_aquisicao || 0), 0);
+    const itemInvestments = items.filter(inContext).reduce((sum, item) => sum + Number(item.custo_aquisicao || 0), 0) +
+      purchases.filter(row => !activeAquariumId || itemById.get(row.item_id)?.aquario_id === activeAquariumId)
+        .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0);
+    const firstUnitEntries = new Map();
+    const conversions = new Set(unitMovements.filter(row => row.tipo === "patrimonio_saida" && row.operacao_id)
+      .map(row => `${row.unidade_id}:${row.operacao_id}`));
+    for (const movement of unitMovements) {
+      if (movement.tipo === "patrimonio_entrada" && movement.unidade_id && !firstUnitEntries.has(movement.unidade_id)) {
+        firstUnitEntries.set(movement.unidade_id, movement);
+      }
+    }
+    const independentUnitInvestments = units.filter(unit => {
+      const entry = firstUnitEntries.get(unit.id);
+      return inContext(unit) && entry && !conversions.has(`${unit.id}:${entry.operacao_id}`);
+    }).reduce((sum, unit) => sum + Number(unit.valor_compra || 0), 0);
     const aquariumInvestments = aquariumRows.filter(aquarium => !activeAquariumId || aquarium.id === activeAquariumId)
       .reduce((sum, aquarium) => sum + Number(aquarium.custo_aquisicao || 0), 0);
     const faunaInvestment = fauna.filter(inContext).reduce((sum, row) => sum + Number(row.custo_total || 0), 0);
@@ -159,7 +174,7 @@ export async function renderFinanceiro() {
       sum + Number(item.potencia_watts || 0) * Number(item.horas_uso_dia || 0) * 30 / 1000, 0);
     const energyCost = energyKwh * Number(settings.tarifa_kwh || 0);
     root.querySelector("#finance-kpis").innerHTML = [
-      ["Investido em aquários e itens", brl(aquariumInvestments + itemInvestments + unitInvestments)],
+      ["Investido em aquários e itens", brl(aquariumInvestments + itemInvestments + independentUnitInvestments)],
       ["Investido em fauna", brl(faunaInvestment)],
       ["Despesas neste mês", brl(monthlyExpenses + monthlyPurchases)],
       ["Energia prevista / mês", `${energyKwh.toFixed(2)} kWh · ${brl(energyCost)}`]
@@ -168,24 +183,26 @@ export async function renderFinanceiro() {
   };
 
   const reload = async () => {
-    const [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
+    const [routineResult, costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
       supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
       supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
       supabase.from("itens").select("*"),
       supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
+      supabase.from("itens_estoque_movimentos").select("unidade_id,tipo,operacao_id,registrado_em").in("tipo", ["patrimonio_entrada", "patrimonio_saida"]).order("registrado_em", { ascending: true }),
       supabase.from("itens_historico_compras").select("*"),
       supabase.from("user_settings").select("*").maybeSingle(),
       supabase.from("aquarios").select("*"),
       supabase.from("fauna").select("custo_total,aquario_id"),
       supabase.from("fauna_entradas").select("custo_total,aquario_id")
     ]);
-    for (const result of [routineResult, costResult, itemResult, unitResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
+    for (const result of [routineResult, costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
       if (result.error) throw result.error;
     }
     routines = routineResult.data || [];
     costs = costResult.data || [];
     items.splice(0, items.length, ...(itemResult.data || []));
     units = unitResult.data || [];
+    unitMovements = unitMovementResult.data || [];
     purchases.splice(0, purchases.length, ...(purchaseResult.data || []));
     aquariumRows.splice(0, aquariumRows.length, ...(aquariumResult.data || []));
     fauna.splice(0, fauna.length, ...(faunaData.data || []), ...(faunaEntriesData.data || []));

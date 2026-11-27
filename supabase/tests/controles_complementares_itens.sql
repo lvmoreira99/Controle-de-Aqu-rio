@@ -15,7 +15,7 @@ DECLARE
   id_item uuid;
   recusou boolean;
 BEGIN
-  INSERT INTO public.itens (nome, categoria, natureza_estoque, controles_item)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque, controles_item)
   VALUES ('Cilindro', 'equipamento', 'fixo', ARRAY['patrimonio', 'peso'])
   RETURNING id INTO id_item;
   IF NOT EXISTS (SELECT 1 FROM public.itens WHERE id = id_item AND controles_item = ARRAY['patrimonio', 'peso']) THEN

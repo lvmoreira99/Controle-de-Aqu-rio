@@ -14,7 +14,7 @@ async function loadNotificationData() {
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-    supabase.from("itens").select("id,nome,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
+    supabase.from("itens").select("id,subcategoria_item,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
     supabase.from("cronogramas_manutencao").select("id,titulo,aquario_id,proxima_execucao").eq("ativo", true).lte("proxima_execucao", localDate()),
     supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
       .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
@@ -59,7 +59,7 @@ async function loadNotificationData() {
     if (Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta)) {
       alerts.push({
         type: "stock",
-        title: `Estoque baixo — ${item.nome}`,
+        title: `Estoque baixo — ${item.subcategoria_item}`,
         message: `${item.quantidade_atual} em estoque; mínimo de ${item.quantidade_minima_alerta}.`,
         href: "#itens"
       });

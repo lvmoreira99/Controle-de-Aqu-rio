@@ -23,7 +23,7 @@ DECLARE
   saldo numeric;
   rejeitado boolean;
 BEGIN
-  INSERT INTO public.itens (nome, categoria, natureza_estoque, quantidade_atual, unidade_medida)
+  INSERT INTO public.itens (subcategoria_item, categoria, natureza_estoque, quantidade_atual, unidade_medida)
   VALUES ('Teste', 'consumivel', 'consumivel', 5, 'ml') RETURNING id INTO item;
   IF NOT EXISTS (SELECT 1 FROM public.itens_estoque_movimentos WHERE item_id = item AND tipo = 'saldo_inicial' AND saldo_posterior = 5) THEN
     RAISE EXCEPTION 'Saldo inicial não registrado';
