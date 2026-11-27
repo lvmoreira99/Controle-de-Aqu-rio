@@ -1089,4 +1089,34 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
         if (!elements.has(selector)) elements.set(selector, fakeElement());
         return elements.get(selector);
       },
-      querySelect
+      querySelectorAll: () => []
+    },
+    window: {
+      addEventListener: (name, callback) => { listeners[name] = callback; },
+      setTimeout: callback => { timers.push(callback); },
+      clearTimeout() {}
+    },
+    navigator: {},
+    location: { hash: "#itens" },
+    sessionStorage: {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key)
+    }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  authListener("PASSWORD_RECOVERY", { user });
+  timers.shift()();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(screens.at(-1), "recovery");
+  const queriesBeforeNavigation = aquariumQueries;
+  listeners.hashchange();
+  await app.refresh();
+  assert.equal(screens.at(-1), "recovery");
+  assert.equal(aquariumQueries, queriesBeforeNavigation);
+
+  user = null;
+  await app.refresh();
+  assert.equal(screens.at(-1), "login");
+  assert.equal(storage.has("recovery"), false);
+});
