@@ -162,6 +162,8 @@ BEGIN
     NEW.data_conclusao := NEW.data_referencia;
   ELSE
     NEW.litros_substituidos := NULL;
+    NEW.status := 'pendente';
+    NEW.data_conclusao := NULL;
   END IF;
 
   RETURN NEW;
@@ -265,6 +267,9 @@ DECLARE
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Autenticação obrigatória.';
+  END IF;
+  IF p_data_conclusao IS NULL THEN
+    RAISE EXCEPTION 'A data de conclusão é obrigatória.';
   END IF;
 
   SELECT *

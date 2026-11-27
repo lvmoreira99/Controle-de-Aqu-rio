@@ -33,12 +33,13 @@ const formatLiters = value => new Intl.NumberFormat("pt-BR", {
 const formatPercent = value => new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 2
 }).format(Number(value || 0));
+const formatDayMonth = date => date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : "";
 
 async function loadRoutineAlerts(client, userId) {
   const today = localDate();
   const [aquariumsResult, routinesResult] = await Promise.all([
     client.from("aquarios").select("id,nome,proxima_tpa_prevista")
-      .eq("user_id", userId).eq("status", "ativo").lte("proxima_tpa_prevista", today),
+      .eq("user_id", userId).lte("proxima_tpa_prevista", today),
     client.from("rotinas").select("id,titulo,aquario_id,tipo_rotina,data_referencia")
       .eq("user_id", userId).eq("status", "pendente").lte("data_referencia", today)
   ]);
@@ -119,13 +120,14 @@ export async function renderRotinas() {
   const aquariumFilter = root.querySelector("#routine-aquarium-filter");
   const dayTitle = root.querySelector("#routine-day-title");
 
-  const visibleAquariums = () => aquariums.filter(aquarium => !filterAquariumId || aquarium.id === filterAquariumId);
+  const activeAquariums = () => aquariums.filter(aquarium => aquarium.status === "ativo");
+  const visibleAquariums = () => activeAquariums().filter(aquarium => !filterAquariumId || aquarium.id === filterAquariumId);
   const matchesFilter = aquariumId => !filterAquariumId || !aquariumId || aquariumId === filterAquariumId;
 
   const loadData = async () => {
     const [aquariumsResult, routinesResult, executionsResult] = await Promise.all([
       supabase.from("aquarios").select("id,nome,litragem_bruta,status,proxima_tpa_prevista")
-        .eq("user_id", userId).eq("status", "ativo").order("nome", { ascending: true }),
+        .eq("user_id", userId).order("nome", { ascending: true }),
       supabase.from("rotinas").select("id,user_id,aquario_id,tipo_rotina,titulo,percentual_agua_substituida,litros_substituidos,data_referencia,frequencia_valor,frequencia_unidade,status,data_conclusao,observacoes,created_at")
         .eq("user_id", userId).order("data_referencia", { ascending: true }),
       supabase.from("rotinas_historico_execucoes").select("id,rotina_id,aquario_id,titulo_snapshot,data_prevista,data_conclusao")
@@ -154,7 +156,7 @@ export async function renderRotinas() {
       const forecast = aquarium.proxima_tpa_prevista;
       const status = forecast > today ? "Em dia" : forecast === today ? "Fazer hoje" : dateStatus(forecast, today);
       const badge = forecast > today ? "routine-badge-success" : forecast === today ? "routine-badge-warning" : "routine-badge-danger";
-      const forecastDate = forecast > today ? `<small>Prevista para ${dateBR(forecast)}</small>` : "";
+      const forecastDate = forecast > today ? `<small>Prevista para ${formatDayMonth(forecast)}</small>` : "";
       return `<article class="routine-status-item"><strong>${esc(aquarium.nome)}</strong>
         <div><span class="routine-badge ${badge}">${esc(status)}</span>${forecastDate}</div></article>`;
     }).join("");
@@ -272,12 +274,12 @@ export async function renderRotinas() {
   };
 
   const openTpaModal = ({ aquariumId = filterAquariumId, date = selectedDate } = {}) => {
-    const defaultAquariumId = aquariums.some(aquarium => aquarium.id === aquariumId)
+    const defaultAquariumId = activeAquariums().some(aquarium => aquarium.id === aquariumId)
       ? aquariumId
-      : aquariums[0]?.id || "";
+      : activeAquariums()[0]?.id || "";
     const content = `<form class="routine-modal-form" id="routine-tpa-form">
       <label class="field"><span>Aquário</span><select name="aquario_id" required>
-        <option value="">Selecione um aquário</option>${aquariums.map(aquarium =>
+        <option value="">Selecione um aquário        </option>${activeAquariums().map(aquarium =>
       `<option value="${esc(aquarium.id)}" ${aquarium.id === defaultAquariumId ? "selected" : ""}>${esc(aquarium.nome)}</option>`).join("")}
       </select></label>
       <label class="field"><span>Data da TPA</span><input name="data_referencia" type="date" value="${esc(date)}" required></label>
