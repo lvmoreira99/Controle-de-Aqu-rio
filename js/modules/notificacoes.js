@@ -11,19 +11,18 @@ let currentUserId;
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
 async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult, catalog, routineAlerts] = await Promise.all([
+  const [aquariumsResult, rangesResult, measuresResult, stockResult, unitsResult, notificationsResult, catalog, routineAlerts] = await Promise.all([
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
     supabase.from("itens").select("id,subcategoria_item,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
-    supabase.from("cronogramas_manutencao").select("id,titulo,aquario_id,proxima_execucao").eq("ativo", true).lte("proxima_execucao", localDate()),
     supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
       .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
     supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50),
     fetchWaterParameters(),
     getAlertasRotinas(supabase, state.user.id)
   ]);
-  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult]) {
+  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, unitsResult, notificationsResult]) {
     if (result.error) throw result.error;
   }
 
@@ -70,15 +69,6 @@ async function loadNotificationData() {
     }
   }
 
-  for (const routine of routinesResult.data || []) {
-    const daysLate = Math.floor((new Date(`${localDate()}T12:00:00`) - new Date(`${routine.proxima_execucao}T12:00:00`)) / 86400000);
-    alerts.push({
-      type: "routine",
-      title: `Manutenção ${daysLate > 0 ? "atrasada" : "vence hoje"} — ${routine.titulo}`,
-      message: `${labelAquarium(aquariumById.get(routine.aquario_id))} · ${dateBR(routine.proxima_execucao)}`,
-      href: "#financeiro"
-    });
-  }
   alerts.push(...routineAlerts);
 
   const today = localDate();

@@ -983,7 +983,7 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
     aquarios: [{ id: "a", nome: "Tanque" }],
     faixas_ideais_parametros: [{ aquario_id: "a", parametro_chave: "cloro", valor_min: 0, valor_max: 0.5, ativo: true }],
     parametros_agua: [{ aquario_id: "a", cloro: 1 }], itens: [],
-    cronogramas_manutencao: [], notificacoes: [],
+    notificacoes: [],
     itens_unidades: [
       { item_id: "i", nome_item: "Medidor", identificacao: "M1", status: "ativo", instrumento: true,
         garantia_ate: "2026-11-25", proxima_manutencao: "2026-11-26", proxima_calibracao: "2026-11-20" },
@@ -995,8 +995,10 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
         proxima_manutencao: "2026-11-20" }
     ]
   };
+  const requestedTables = [];
   const supabase = {
     from(table) {
+      requestedTables.push(table);
       const filters = [];
       return {
         select() { return this; },
@@ -1035,6 +1037,7 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
   });
   module.initializeNotificationBell();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
   assert.equal(badge.textContent, "4");
   await bell.onclick();
   assert.match(modalBody, /Manutenção vence hoje — Medidor \(M1\)/);

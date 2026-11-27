@@ -24,7 +24,8 @@ const tables = [
   "itens_unidades_eventos",
   "faixas_ideais_parametros",
   "parametros_agua",
-  "cronogramas_manutencao",
+  "rotinas",
+  "rotinas_historico_execucoes",
   "custos_manutencao",
   "notificacoes"
 ];
@@ -169,7 +170,8 @@ export async function renderConfiguracoes() {
         supabase.from("fauna_grupos").select("id,nome_popular,categoria_fauna"),
         supabase.from("itens").select("*").order("subcategoria_item"),
         supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-        supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
+        supabase.from("rotinas").select("titulo,aquario_id,tipo_rotina,data_referencia,frequencia_valor,frequencia_unidade")
+          .eq("status", "pendente").neq("tipo_rotina", "tpa").order("data_referencia"),
         supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
         fetchWaterParameters()
       ]);
@@ -200,8 +202,13 @@ export async function renderConfiguracoes() {
       </section>`;
     }).join("");
     const standaloneItems = (itemsResult.data || []).filter(row => !row.aquario_id);
-    const maintenance = (routinesResult.data || []).map(row =>
-      `<tr>${cell(row.titulo)}${cell(aquariumById.get(row.aquario_id)?.nome || "—")}${cell(dateBR(row.proxima_execucao))}${cell(`A cada ${row.frequencia_dias} dias`)}</tr>`).join("");
+    const frequencyLabels = { diaria: "dia", semanal: "semana", mensal: "mês", anual: "ano" };
+    const routineRows = (routinesResult.data || []).map(row => {
+      const frequency = row.tipo_rotina === "recorrente"
+        ? `A cada ${Number(row.frequencia_valor)} ${frequencyLabels[row.frequencia_unidade] || "período(s)"}`
+        : "Pontual";
+      return `<tr>${cell(row.titulo)}${cell(aquariumById.get(row.aquario_id)?.nome || "Geral / Todos os Aquários")}${cell(dateBR(row.data_referencia))}${cell(frequency)}</tr>`;
+    }).join("");
     const expenseRows = (costsResult.data || []).map(row =>
       `<tr>${cell(dateBR(row.data_custo))}${cell(row.descricao)}${cell(aquariumById.get(row.aquario_id)?.nome || "—")}${cell(brl(row.valor))}</tr>`).join("");
     reportWindow.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha técnica — Controle de Aquário</title>
@@ -211,7 +218,7 @@ export async function renderConfiguracoes() {
       ${aquariumCards || "<p>Nenhum aquário cadastrado.</p>"}
       ${standaloneItems.length ? `<section><h2>Itens sem aquário vinculado</h2><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Quantidade</th></tr></thead><tbody>
       ${standaloneItems.map(row => `<tr>${cell(row.subcategoria_item)}${cell(row.categoria)}${cell(row.status)}${cell(row.quantidade_atual)}</tr>`).join("")}</tbody></table></section>` : ""}
-      <section><h2>Rotinas futuras</h2><table><thead><tr><th>Rotina</th><th>Aquário</th><th>Próxima execução</th><th>Frequência</th></tr></thead><tbody>${maintenance || `<tr><td colspan="4">Sem rotinas ativas.</td></tr>`}</tbody></table></section>
+      <section><h2>Tarefas pendentes</h2><table><thead><tr><th>Tarefa</th><th>Aquário</th><th>Data</th><th>Frequência</th></tr></thead><tbody>${routineRows || `<tr><td colspan="4">Sem tarefas pendentes.</td></tr>`}</tbody></table></section>
       <section><h2>Despesas registradas</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Valor</th></tr></thead><tbody>${expenseRows || `<tr><td colspan="4">Sem despesas.</td></tr>`}</tbody></table></section>
       </body></html>`);
     reportWindow.document.close();
