@@ -32,6 +32,7 @@ test("módulos alterados possuem sintaxe válida", async () => {
   for (const path of [
     "../js/app.js", "../js/modules/auth.js", "../js/modules/shared.js", "../js/modules/aquarios.js",
     "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/patrimonio.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
+    "../js/modules/rotinas.js",
     "../js/modules/notificacoes.js"
   ]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
@@ -57,9 +58,53 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   handlers.install({ waitUntil: promise => { installation = promise; } });
   await installation;
   assert.notEqual(cacheName, "controle-aquario-v29");
-  for (const path of ["./js/modules/aquarios.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
+  for (const path of ["./js/modules/aquarios.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
     assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
   }
+});
+
+test("alertas de rotinas incluem TPAs e tarefas vencidas ou previstas para hoje", async () => {
+  const today = new Date();
+  const toDate = date => {
+    const offset = date.getTimezoneOffset() * 60000;
+    return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+  };
+  const todayString = toDate(today);
+  const yesterday = new Date(`${todayString}T12:00:00`);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayString = toDate(yesterday);
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { modal() {}, run() {}, state: { user: null }, toast() {} },
+    "./shared.js": {
+      dateBR: value => value,
+      esc: value => String(value),
+      localDate: () => todayString
+    }
+  });
+  const client = {
+    from(table) {
+      const builder = {
+        select() { return this; },
+        eq() { return this; },
+        lte() { return this; },
+        then(resolve) {
+          resolve({
+            error: null,
+            data: table === "aquarios"
+              ? [{ nome: "Tanque", proxima_tpa_prevista: yesterdayString }]
+              : [{ titulo: "Limpar filtro", tipo_rotina: "pontual", data_referencia: todayString }]
+          });
+        }
+      };
+      return builder;
+    }
+  };
+  const alerts = await module.getAlertasRotinas(client, "user-id");
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[0].title, "Atrasada há 1 dia — TPA");
+  assert.equal(alerts[1].title, "Fazer hoje — Limpar filtro");
+  assert.ok(alerts.every(alert => alert.href === "#rotinas" && alert.type === "routine"));
 });
 
 test("financeiro filtra aquário e despesas pelo mês correto", async () => {
@@ -976,6 +1021,7 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
       modal(_title, body) { modalBody = body; return { querySelectorAll: () => [] }; },
       state: { user: { id: "user" } }, toast() {}
     },
+    "./rotinas.js": { getAlertasRotinas: async () => [] },
     "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26",
       fetchWaterParameters: async () => [{ chave: "cloro", nome: "Cloro do catálogo" }] }
   }, {
@@ -1081,6 +1127,7 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
     "./modules/itens.js": { renderItens: renderer },
     "./modules/parametros.js": { renderParametros: renderer },
     "./modules/financeiro.js": { renderFinanceiro: renderer },
+    "./modules/rotinas.js": { renderRotinas: renderer },
     "./modules/configuracoes.js": { renderConfiguracoes: renderer },
     "./modules/notificacoes.js": { initializeNotificationBell() {} }
   }, {

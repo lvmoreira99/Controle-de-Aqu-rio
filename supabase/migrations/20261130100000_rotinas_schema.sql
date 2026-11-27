@@ -343,6 +343,8 @@ $$;
 
 REVOKE ALL ON public.rotinas_historico_execucoes FROM anon, authenticated;
 GRANT SELECT ON public.rotinas_historico_execucoes TO authenticated;
+REVOKE ALL ON public.rotinas FROM anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON public.rotinas TO authenticated;
 REVOKE ALL ON FUNCTION public.concluir_rotina_tarefa(uuid, date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.reabrir_rotina_pontual(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.concluir_rotina_tarefa(uuid, date) TO authenticated;

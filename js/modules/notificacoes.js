@@ -1,6 +1,7 @@
 import { supabase } from "../supabaseClient.js";
 import { modal, state, toast } from "../app.js";
 import { dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
+import { getAlertasRotinas } from "./rotinas.js";
 
 let refreshTimer;
 let knownNotificationIds = new Set();
@@ -10,7 +11,7 @@ let currentUserId;
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
 async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult, catalog] = await Promise.all([
+  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult, catalog, routineAlerts] = await Promise.all([
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
@@ -19,7 +20,8 @@ async function loadNotificationData() {
     supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
       .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
     supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50),
-    fetchWaterParameters()
+    fetchWaterParameters(),
+    getAlertasRotinas(supabase, state.user.id)
   ]);
   for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult]) {
     if (result.error) throw result.error;
@@ -77,6 +79,7 @@ async function loadNotificationData() {
       href: "#financeiro"
     });
   }
+  alerts.push(...routineAlerts);
 
   const today = localDate();
   for (const unit of unitsResult.data || []) {

@@ -5,6 +5,7 @@ import { renderFauna } from "./modules/fauna.js";
 import { renderItens } from "./modules/itens.js";
 import { renderParametros } from "./modules/parametros.js";
 import { renderFinanceiro } from "./modules/financeiro.js";
+import { renderRotinas } from "./modules/rotinas.js";
 import { renderConfiguracoes } from "./modules/configuracoes.js";
 import { initializeNotificationBell } from "./modules/notificacoes.js";
 
@@ -13,7 +14,8 @@ const tabs = [
   ["fauna", "Fauna e Flora", "fa-solid fa-water"],
   ["itens", "Itens & Estoque", "fa-solid fa-boxes-stacked"],
   ["parametros", "Parâmetros", "fa-solid fa-flask"],
-  ["financeiro", "Financeiro & Rotinas", "fa-solid fa-chart-line"],
+  ["financeiro", "Financeiro", "fa-solid fa-chart-line"],
+  ["rotinas", "Rotinas", "fa-solid fa-calendar-check"],
   ["configuracoes", "Configurações", "fa-solid fa-gear"]
 ];
 const renderers = {
@@ -22,6 +24,7 @@ const renderers = {
   itens: renderItens,
   parametros: renderParametros,
   financeiro: renderFinanceiro,
+  rotinas: renderRotinas,
   configuracoes: renderConfiguracoes
 };
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character => ({

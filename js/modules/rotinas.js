@@ -30,6 +30,9 @@ const formatLiters = value => new Intl.NumberFormat("pt-BR", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 2
 }).format(Number(value || 0));
+const formatPercent = value => new Intl.NumberFormat("pt-BR", {
+  maximumFractionDigits: 2
+}).format(Number(value || 0));
 
 async function loadRoutineAlerts(client, userId) {
   const today = localDate();
@@ -117,7 +120,7 @@ export async function renderRotinas() {
   const dayTitle = root.querySelector("#routine-day-title");
 
   const visibleAquariums = () => aquariums.filter(aquarium => !filterAquariumId || aquarium.id === filterAquariumId);
-  const matchesFilter = aquariumId => !filterAquariumId || aquariumId === filterAquariumId;
+  const matchesFilter = aquariumId => !filterAquariumId || !aquariumId || aquariumId === filterAquariumId;
 
   const loadData = async () => {
     const [aquariumsResult, routinesResult, executionsResult] = await Promise.all([
@@ -212,7 +215,7 @@ export async function renderRotinas() {
 
     const tpaItems = [
       ...effectiveTpas.map(row => `<article class="routine-event-card">
-        <div><strong>${esc(aquariumsById.get(row.aquario_id)?.nome || "Aquário removido")} • ${formatLiters(row.percentual_agua_substituida)}% substituída (${formatLiters(row.litros_substituidos)} L)</strong>
+        <div><strong>${esc(aquariumsById.get(row.aquario_id)?.nome || "Aquário removido")} • ${formatPercent(row.percentual_agua_substituida)}% substituída (${formatLiters(row.litros_substituidos)} L)</strong>
           ${row.observacoes ? `<p>${esc(row.observacoes)}</p>` : ""}</div>
         <button type="button" class="icon-btn danger" data-delete-routine="${esc(row.id)}" aria-label="Excluir registro de TPA" title="Excluir"><i class="fa-solid fa-trash"></i></button>
       </article>`),
