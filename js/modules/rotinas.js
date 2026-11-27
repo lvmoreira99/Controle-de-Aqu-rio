@@ -75,23 +75,13 @@ export async function renderRotinas() {
   if (!userId) throw new Error("Faça login para visualizar suas rotinas.");
 
   root.innerHTML = `<div class="pagehead routine-pagehead">
-      <div><div class="eyebrow">CUIDADOS DO AQUÁRIO</div><h1>Rotinas</h1>
-      <p class="muted">Acompanhe as trocas de água e as tarefas dos seus aquários.</p></div>
+      <div><div class="eyebrow">CUIDADOS DO AQUÁRIO</div><h1>Rotinas</h1></div>
+      <label class="field routine-filter" for="routine-aquarium-filter"><span>Aquário</span>
+        <select id="routine-aquarium-filter"><option value="">Todos os Aquários</option></select>
+      </label>
     </div>
-    <section class="card routine-block routine-actions" aria-label="Ações rápidas">
-      <div class="routine-toolbar">
-        <label class="field routine-filter" for="routine-aquarium-filter"><span>Aquário</span>
-          <select id="routine-aquarium-filter"><option value="">Todos os Aquários</option></select>
-        </label>
-        <div class="routine-actions-buttons">
-          <button class="btn primary" id="routine-register-tpa"><i class="fa-solid fa-droplet"></i> Registrar TPA</button>
-          <button class="btn" id="routine-create-task"><i class="fa-solid fa-list-check"></i> Criar Tarefa</button>
-        </div>
-      </div>
-    </section>
     <section class="card routine-block" aria-labelledby="routine-status-heading">
-      <div class="section-head"><div><h2 id="routine-status-heading">Status da TPA</h2>
-        <p class="muted">Previsão semanal por aquário. A TPA só é registrada quando você a confirma.</p></div></div>
+      <div class="section-head"><div><h2 id="routine-status-heading">Status da TPA</h2></div></div>
       <div id="routine-status-list" class="routine-status-list"></div>
     </section>
     <section class="card routine-block" aria-label="Calendário mensal">
@@ -99,7 +89,6 @@ export async function renderRotinas() {
         <button class="icon-btn" type="button" data-month-shift="-1" aria-label="Mês anterior"><i class="fa-solid fa-chevron-left"></i></button>
         <h2 id="routine-month-title"></h2>
         <button class="icon-btn" type="button" data-month-shift="1" aria-label="Próximo mês"><i class="fa-solid fa-chevron-right"></i></button>
-        <button class="btn primary routine-calendar-add" type="button" id="routine-calendar-add" aria-label="Adicionar evento">+</button>
       </div>
       <div class="routine-calendar-weekdays" aria-hidden="true">
         ${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map(day => `<span>${day}</span>`).join("")}
@@ -109,7 +98,8 @@ export async function renderRotinas() {
     <section class="card routine-block routine-day-details" aria-labelledby="routine-day-title">
       <div class="section-head"><div><h2 id="routine-day-title"></h2></div></div>
       <div id="routine-day-events"></div>
-    </section>`;
+    </section>
+    <button class="btn primary routine-fab" type="button" id="routine-fab" aria-label="Criar rotina" title="Registrar TPA ou criar tarefa">+</button>`;
 
   let aquariums = [];
   let routines = [];
@@ -455,9 +445,7 @@ export async function renderRotinas() {
   root.addEventListener("click", event => {
     const target = event.target.closest("button");
     if (!target) return;
-    if (target.id === "routine-register-tpa") openTpaModal();
-    else if (target.id === "routine-create-task") openTaskModal();
-    else if (target.id === "routine-calendar-add") openQuickAdd();
+    if (target.id === "routine-fab") openQuickAdd();
     else if (target.dataset.calendarDate) {
       selectedDate = target.dataset.calendarDate;
       renderCalendar();

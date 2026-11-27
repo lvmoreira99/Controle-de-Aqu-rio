@@ -2,14 +2,6 @@ import { supabase } from "../supabaseClient.js";
 import { run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, formModal, localDate } from "./shared.js";
 
-const routineCategories = [
-  ["tpa", "Troca parcial de água"],
-  ["filtragem", "Filtragem"],
-  ["dosagem", "Dosagem"],
-  ["limpeza", "Limpeza"],
-  ["testes", "Testes"],
-  ["outro", "Outro"]
-].map(([value, label]) => ({ value, label }));
 const costCategories = [
   ["manutencao", "Manutenção"],
   ["medicamento", "Medicamento"],
@@ -21,8 +13,8 @@ const costCategories = [
 export async function renderFinanceiro() {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
-      <div><div class="eyebrow">CUSTOS E MANUTENÇÃO</div><h1>Financeiro & Rotinas</h1>
-      <p class="muted">Acompanhe investimentos, consumo estimado de energia, despesas e tarefas recorrentes.</p></div>
+      <div><div class="eyebrow">CUSTOS E MANUTENÇÃO</div><h1>Financeiro</h1>
+      <p class="muted">Acompanhe investimentos, consumo estimado de energia e despesas.</p></div>
     </div>
     <section class="kpi-grid" id="finance-kpis"></section>
     <section class="card section-card"><div class="section-head"><div><h2>Estimativa de energia</h2>
@@ -30,18 +22,13 @@ export async function renderFinanceiro() {
       <button class="btn" id="tariff-edit">Tarifa de energia</button></div>
       <div class="tablewrap"><table><thead><tr><th>Equipamento</th><th>Aquário</th><th>Potência</th><th>Uso diário</th><th>Consumo mensal</th><th>Custo mensal</th></tr></thead>
       <tbody id="energy-rows"></tbody></table></div></section>
-    <section class="card section-card"><div class="section-head"><div><h2>Rotinas de manutenção</h2>
-      <p class="muted">Agende tarefas recorrentes e registre a execução com seu custo real.</p></div>
-      <button class="btn primary" id="routine-add"><i class="fa-solid fa-plus"></i> Nova rotina</button></div>
-      <div class="tablewrap"><table><thead><tr><th>Rotina</th><th>Aquário</th><th>Próxima execução</th><th>Frequência</th><th>Custo estimado</th><th>Status</th><th>Ações</th></tr></thead>
-      <tbody id="routine-rows"></tbody></table></div></section>
     <section class="card section-card"><div class="section-head"><div><h2>Despesas</h2>
       <p class="muted">Lance custos de manutenção e consulte compras de consumíveis em Itens & Estoque.</p></div>
       <button class="btn primary" id="cost-add"><i class="fa-solid fa-plus"></i> Nova despesa</button></div>
       <div class="tablewrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Categoria</th><th>Valor</th><th>Ações</th></tr></thead>
       <tbody id="cost-rows"></tbody></table></div></section>`;
 
-  const [aquariums, aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
+  const [aquariums, aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
     aquariumOptions(),
     supabase.from("aquarios").select("*"),
     supabase.from("itens").select("*"),
@@ -49,12 +36,11 @@ export async function renderFinanceiro() {
     supabase.from("itens_estoque_movimentos").select("unidade_id,tipo,operacao_id,registrado_em").in("tipo", ["patrimonio_entrada", "patrimonio_saida"]).order("registrado_em", { ascending: true }),
     supabase.from("fauna").select("custo_total,aquario_id"),
     supabase.from("fauna_entradas").select("custo_total,aquario_id"),
-    supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
     supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
     supabase.from("itens_historico_compras").select("*").order("data_compra", { ascending: false }),
     supabase.from("user_settings").select("*").maybeSingle()
   ]);
-  for (const result of [aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, routinesResult, costsResult, purchasesResult, settingsResult]) {
+  for (const result of [aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, costsResult, purchasesResult, settingsResult]) {
     if (result.error) throw result.error;
   }
   const aquariumRows = aquariumsResult.data || [];
@@ -62,7 +48,6 @@ export async function renderFinanceiro() {
   let units = unitsResult.data || [];
   let unitMovements = unitMovementsResult.data || [];
   const fauna = [...(faunaResult.data || []), ...(faunaEntriesResult.data || [])];
-  let routines = routinesResult.data || [];
   let costs = costsResult.data || [];
   const purchases = purchasesResult.data || [];
   const settings = settingsResult.data || { tarifa_kwh: 0.9, moeda: "BRL" };
@@ -101,28 +86,6 @@ export async function renderFinanceiro() {
       sum + Number(item.potencia_watts || 0) * Number(item.horas_uso_dia || 0) * 30 / 1000, 0);
     const monthlyTotal = monthlyKwhTotal * Number(settings.tarifa_kwh || 0);
     body.insertAdjacentHTML("beforeend", `<tr class="table-total"><th colspan="4">Estimativa mensal total</th><th>${monthlyKwhTotal.toFixed(2)} kWh</th><th>${brl(monthlyTotal)}</th></tr>`);
-  };
-
-  const drawRoutines = () => {
-    const body = root.querySelector("#routine-rows");
-    const visibleRoutines = routines.filter(inContext);
-    if (!visibleRoutines.length) {
-      body.innerHTML = `<tr><td class="empty" colspan="7">Nenhuma rotina cadastrada.</td></tr>`;
-      return;
-    }
-    body.innerHTML = visibleRoutines.map(row => {
-      const today = localDate();
-      const overdue = row.ativo && row.proxima_execucao < today;
-      const dueToday = row.ativo && row.proxima_execucao === today;
-      const status = !row.ativo ? "Inativa" : overdue ? "Atrasada" : dueToday ? "Vence hoje" : "Em dia";
-      return `<tr><td><strong>${esc(row.titulo)}</strong><small>${esc(routineCategories.find(item => item.value === row.categoria_rotina)?.label || row.categoria_rotina)}</small></td>
-        <td>${esc(aquariumById.get(row.aquario_id)?.nome || "Todos / sem vínculo")}</td><td>${dateBR(row.proxima_execucao)}</td>
-        <td>A cada ${Number(row.frequencia_dias)} dias</td><td>${brl(row.custo_estimado)}</td>
-        <td><span class="badge ${overdue ? "badge-danger" : row.ativo ? "badge-success" : ""}">${status}</span></td>
-        <td><div class="row-actions">${row.ativo ? `<button class="btn primary" data-complete="${esc(row.id)}">Concluir</button>` : ""}
-          <button class="btn" data-edit-routine="${esc(row.id)}">Editar</button>
-          <button class="btn danger" data-delete-routine="${esc(row.id)}">Excluir</button></div></td></tr>`;
-    }).join("");
   };
 
   const drawCosts = () => {
@@ -183,8 +146,7 @@ export async function renderFinanceiro() {
   };
 
   const reload = async () => {
-    const [routineResult, costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
-      supabase.from("cronogramas_manutencao").select("*").order("proxima_execucao", { ascending: true }),
+    const [costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
       supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
       supabase.from("itens").select("*"),
       supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
@@ -195,10 +157,9 @@ export async function renderFinanceiro() {
       supabase.from("fauna").select("custo_total,aquario_id"),
       supabase.from("fauna_entradas").select("custo_total,aquario_id")
     ]);
-    for (const result of [routineResult, costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
+    for (const result of [costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
       if (result.error) throw result.error;
     }
-    routines = routineResult.data || [];
     costs = costResult.data || [];
     items.splice(0, items.length, ...(itemResult.data || []));
     units = unitResult.data || [];
@@ -209,46 +170,7 @@ export async function renderFinanceiro() {
     Object.assign(settings, settingsResult.data || {});
     drawKpis();
     drawEnergy();
-    drawRoutines();
     drawCosts();
-  };
-
-  const routineFields = [
-    { name: "titulo", label: "Nome da rotina", required: true },
-    { name: "aquario_id", label: "Aquário (opcional)", type: "search-select", options: aquariums.map(item => ({ value: item.id, label: item.nome })) },
-    { name: "categoria_rotina", label: "Categoria", type: "select", required: true, options: routineCategories },
-    { name: "frequencia_dias", label: "Repetir a cada (dias)", type: "number", min: 1, step: 1, required: true },
-    { name: "ultima_execucao", label: "Última execução", type: "date", required: true },
-    { name: "proxima_execucao", label: "Próxima execução", type: "date", required: true },
-    { name: "custo_estimado", label: "Custo estimado (R$)", type: "number", min: 0, step: "0.01", required: true },
-    { name: "gerar_custo_ao_concluir", label: "Gerar despesa ao concluir", type: "checkbox", value: true },
-    { name: "ativo", label: "Rotina ativa", type: "checkbox", value: true },
-    { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
-  ];
-
-  const openRoutine = async existing => {
-    await formModal({
-      title: existing ? "Editar rotina" : "Nova rotina",
-      fields: routineFields,
-      record: existing || { ultima_execucao: localDate(), proxima_execucao: localDate(), frequencia_dias: 7, custo_estimado: 0, gerar_custo_ao_concluir: true, ativo: true },
-      onSave: async (values, _record, modalRoot) => {
-        const payload = {
-          ...values,
-          aquario_id: values.aquario_id || null,
-          frequencia_dias: Number(values.frequencia_dias),
-          custo_estimado: Number(values.custo_estimado),
-          gerar_custo_ao_concluir: values.gerar_custo_ao_concluir === true,
-          ativo: values.ativo === true
-        };
-        const result = existing
-          ? await supabase.from("cronogramas_manutencao").update(payload).eq("id", existing.id)
-          : await supabase.from("cronogramas_manutencao").insert(payload);
-        if (result.error) throw result.error;
-        modalRoot.remove();
-        toast("Rotina salva.");
-        await reload();
-      }
-    });
   };
 
   const costFields = [
@@ -300,32 +222,6 @@ export async function renderFinanceiro() {
     });
   };
 
-  const concludeRoutine = async routine => {
-    const fields = [
-      { name: "data_execucao", label: "Data da execução", type: "date", required: true, value: localDate() },
-      ...(routine.gerar_custo_ao_concluir
-        ? [{ name: "valor_real", label: "Custo real (R$)", type: "number", min: 0, step: "0.01", value: routine.custo_estimado }]
-        : [])
-    ];
-    await formModal({
-      title: `Concluir — ${routine.titulo}`,
-      fields,
-      onSave: async (values, _record, modalRoot) => {
-        const { error } = await supabase.rpc("concluir_cronograma_manutencao", {
-          p_cronograma_id: routine.id,
-          p_data_execucao: values.data_execucao,
-          p_valor_real: values.valor_real === null || values.valor_real === undefined
-            ? null
-            : Number(values.valor_real)
-        });
-        if (error) throw error;
-        modalRoot.remove();
-        toast("Execução registrada e próxima data atualizada.");
-        await reload();
-      }
-    });
-  };
-
   const deleteRecord = async (table, record, label, reloadAfter) => {
     if (!confirm(`Excluir ${label}?`)) return;
     const { error } = await supabase.from(table).delete().eq("id", record.id);
@@ -334,17 +230,8 @@ export async function renderFinanceiro() {
     await reloadAfter();
   };
 
-  root.querySelector("#routine-add").onclick = () => run(() => openRoutine());
   root.querySelector("#cost-add").onclick = () => run(() => openCost());
   root.querySelector("#tariff-edit").onclick = () => run(editTariff);
-  root.querySelector("#routine-rows").addEventListener("click", event => {
-    const button = event.target.closest("[data-complete],[data-edit-routine],[data-delete-routine]");
-    if (!button) return;
-    const routine = routines.find(row => row.id === (button.dataset.complete || button.dataset.editRoutine || button.dataset.deleteRoutine));
-    if (button.dataset.complete) run(() => concludeRoutine(routine));
-    if (button.dataset.editRoutine) run(() => openRoutine(routine));
-    if (button.dataset.deleteRoutine) run(() => deleteRecord("cronogramas_manutencao", routine, "esta rotina", reload));
-  });
   root.querySelector("#cost-rows").addEventListener("click", event => {
     const button = event.target.closest("[data-edit-cost],[data-delete-cost]");
     if (!button) return;

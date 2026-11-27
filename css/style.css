@@ -150,10 +150,8 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 @media(max-width:480px){.csv-export-list{grid-template-columns:1fr}}
 .routine-pagehead{margin-bottom:14px}
 .routine-block{margin-top:12px;padding:16px}
-.routine-toolbar,.routine-actions-buttons,.routine-calendar-heading,.routine-status-item,.routine-event-card,.routine-event-actions,.routine-frequency-row{display:flex;align-items:center}
-.routine-toolbar{justify-content:space-between;gap:16px}
-.routine-filter{min-width:min(100%,280px);margin:0}
-.routine-actions-buttons{gap:9px;flex-wrap:wrap}
+.routine-calendar-heading,.routine-status-item,.routine-event-card,.routine-event-actions,.routine-frequency-row{display:flex;align-items:center}
+.routine-filter{width:min(100%,280px);min-width:0;margin:0}
 .routine-status-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
 .routine-status-item{justify-content:space-between;gap:10px;padding:13px;background:#0b1c29;border:1px solid var(--line);border-radius:12px}
 .routine-status-item>div{display:grid;justify-items:end;gap:5px}
@@ -164,7 +162,6 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .routine-badge-danger{background:#542633;color:#ffb3c0}
 .routine-calendar-heading{position:relative;justify-content:center;gap:12px;margin-bottom:12px}
 .routine-calendar-heading h2{min-width:min(55vw,250px);margin:0;text-align:center;font:700 1.15rem Manrope}
-.routine-calendar-add{position:absolute;right:0;width:42px;height:42px;padding:0;font-size:1.55rem;line-height:1}
 .routine-calendar-weekdays,.routine-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;max-width:900px;margin-right:auto;margin-left:auto}
 .routine-calendar-weekdays{margin-bottom:7px;text-align:center;color:var(--muted);font-size:.78rem;font-weight:700}
 .routine-calendar-day{display:flex;min-height:54px;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:1px solid transparent;border-radius:12px;background:#0b1c29;color:#e8f2f8;font-weight:600}
@@ -186,6 +183,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .routine-event-actions{gap:7px}
 .routine-repeat-badge{width:max-content;padding:3px 7px;border-radius:99px;background:#173448;color:#9fc3d2;font-size:.72rem}
 .routine-forecast-card{border-color:#28505c}
+.routine-fab{position:fixed;right:28px;bottom:28px;z-index:20;width:56px;height:56px;padding:0;border-radius:16px;font-size:1.75rem;line-height:1;box-shadow:0 8px 24px #0006}
 .routine-quick-add{display:flex;gap:10px;flex-wrap:wrap}
 .routine-modalback .modal{width:min(560px,100%);padding:18px}
 .routine-modal-form .field{margin:8px 0}
@@ -197,8 +195,8 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .routine-frequency-row{gap:9px;flex-wrap:wrap;margin:8px 0 16px}
 .routine-frequency-row>span{width:100%;font-size:.84rem;color:#b8cad6}
 .routine-frequency-row input,.routine-frequency-row select{min-width:0;flex:1;background:#091824;border:1px solid #30495b;color:#eaf5fb;border-radius:10px;padding:11px 12px}
-@media(max-width:700px){.routine-toolbar{align-items:stretch;flex-direction:column}.routine-filter{min-width:0}.routine-actions-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.routine-actions-buttons .btn{padding:10px 7px;font-size:.83rem}.routine-calendar-weekdays,.routine-calendar-grid{gap:4px;max-width:none}.routine-calendar-day{min-height:44px;border-radius:9px}.routine-calendar-empty{min-height:44px}.routine-calendar-heading{gap:6px}.routine-calendar-heading h2{min-width:0;flex:1;font-size:1rem}.routine-calendar-heading>.icon-btn{width:34px;height:34px;padding:6px}.routine-calendar-add{position:static;width:36px;height:36px;flex:0 0 36px}.routine-event-card{align-items:flex-start}.routine-status-item{padding:10px 8px;font-size:.85rem}.routine-block{padding:14px}}
-@media(max-width:390px){.bottom{grid-template-columns:repeat(7,minmax(0,1fr))}.bottom .navbtn{font-size:.54rem;padding-left:1px;padding-right:1px}.bottom .navbtn i{font-size:.9rem}.routine-calendar-day{min-height:40px}.routine-calendar-empty{min-height:40px}.routine-actions-buttons .btn{padding:9px 5px;font-size:.76rem}}
+@media(max-width:700px){.routine-calendar-weekdays,.routine-calendar-grid{gap:4px;max-width:none}.routine-calendar-day{min-height:44px;border-radius:9px}.routine-calendar-empty{min-height:44px}.routine-calendar-heading{gap:6px}.routine-calendar-heading h2{min-width:0;flex:1;font-size:1rem}.routine-calendar-heading>.icon-btn{width:34px;height:34px;padding:6px}.routine-event-card{align-items:flex-start}.routine-status-item{padding:10px 8px;font-size:.85rem}.routine-block{padding:14px}.routine-fab{right:18px;bottom:calc(78px + env(safe-area-inset-bottom))}}
+@media(max-width:390px){.bottom{grid-template-columns:repeat(7,minmax(0,1fr))}.bottom .navbtn{font-size:.54rem;padding-left:1px;padding-right:1px}.bottom .navbtn i{font-size:.9rem}.routine-calendar-day{min-height:40px}.routine-calendar-empty{min-height:40px}}
 .global-aquarium-label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.78rem}
 .global-aquarium-label select{max-width:180px;background:#091824;border:1px solid #30495b;color:#eaf5fb;border-radius:9px;padding:8px 26px 8px 9px}
 @media(max-width:700px){.global-aquarium-label span{display:none}.global-aquarium-label select{max-width:125px}}

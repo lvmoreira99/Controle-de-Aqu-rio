@@ -131,7 +131,6 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
     ],
     fauna: [{ aquario_id: "a", custo_total: 10 }, { aquario_id: "b", custo_total: 500 }],
     fauna_entradas: [{ aquario_id: "a", custo_total: 20 }, { aquario_id: "b", custo_total: 600 }],
-    cronogramas_manutencao: [],
     custos_manutencao: [
       { aquario_id: "a", data_custo: "2026-11-02", valor: 8 },
       { aquario_id: "a", data_custo: "2026-12-01", valor: 80 }
@@ -143,8 +142,10 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
     user_settings: { tarifa_kwh: 1, moeda: "BRL" }
   };
   let writeError = null;
+  const requestedTables = [];
   const supabase = {
     from(table) {
+      requestedTables.push(table);
       return {
         select() { return this; },
         order() { return this; },
@@ -170,6 +171,9 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   }, { document: { querySelector: () => root } });
 
   await module.renderFinanceiro();
+  assert.match(root.innerHTML, /<h1>Financeiro<\/h1>/);
+  assert.doesNotMatch(root.innerHTML, /Financeiro & Rotinas|Rotinas de manutenção/);
+  assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
   const kpis = elements.get("#finance-kpis").innerHTML;
   assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 262/);
   assert.match(kpis, /Investido em fauna<\/span><strong>R\$ 30/);
