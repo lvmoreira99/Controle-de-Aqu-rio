@@ -86,11 +86,17 @@ export async function renderAquarios() {
 
     grid.innerHTML = visible.map(aquarium => {
       const summary = summaries.get(aquarium.id);
-      return `<article class="card aquarium-card">
+      return `<article class="card aquarium-card" data-aquarium-id="${esc(aquarium.id)}" role="button" tabindex="0" aria-label="Aquário ${esc(aquarium.nome)}" style="cursor: pointer;">
         <div class="aquarium-cover">
           <img data-cover="${esc(aquarium.id)}" alt="" loading="lazy" hidden>
           <div class="cover-placeholder"><i class="fa-solid fa-fish-fins"></i></div>
-          <span class="badge aquarium-status status-${esc(aquarium.status)}">${esc(statusLabels[aquarium.status] || aquarium.status)}</span>
+          <div class="aquarium-header-actions">
+            <span class="badge aquarium-status status-${esc(aquarium.status)}">${esc(statusLabels[aquarium.status] || aquarium.status)}</span>
+            <div class="aquarium-icon-buttons">
+              <button class="icon-btn" data-edit="${esc(aquarium.id)}" aria-label="Editar ${esc(aquarium.nome)}" title="Editar"><i class="fa-solid fa-pen"></i></button>
+              <button class="icon-btn danger" data-delete="${esc(aquarium.id)}" aria-label="Excluir ${esc(aquarium.nome)}" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
         </div>
         <div class="aquarium-card-body">
           <div class="aquarium-title"><h2>${esc(aquarium.nome)}</h2><span class="badge">${aquarium.categoria_agua === "doce" ? "Doce" : "Salgado"}</span></div>
@@ -100,11 +106,6 @@ export async function renderAquarios() {
             <div><small>Fauna ativa</small><strong>${summary.activeFauna}</strong></div>
             <div><small>${esc(parameterLabels.get("ph"))} / ${esc(parameterLabels.get("temperatura"))}</small><strong>${summary.measurement?.ph ?? "—"} / ${summary.measurement?.temperatura ?? "—"}</strong></div>
             <div><small>Energia/mês</small><strong>${brl(summary.energyCost)}</strong><small>${summary.energyKwh.toFixed(2)} kWh</small></div>
-          </div>
-          <div class="aquarium-actions">
-            <button class="btn primary" data-detail="${esc(aquarium.id)}">Detalhes</button>
-            <button class="btn" data-edit="${esc(aquarium.id)}" aria-label="Editar ${esc(aquarium.nome)}">Editar</button>
-            <button class="btn danger" data-delete="${esc(aquarium.id)}" aria-label="Excluir ${esc(aquarium.nome)}">Excluir</button>
           </div>
         </div>
       </article>`;
@@ -470,12 +471,27 @@ export async function renderAquarios() {
   };
 
   grid.addEventListener("click", event => {
-    const detailButton = event.target.closest("[data-detail]");
+    const card = event.target.closest(".aquarium-card");
     const editButton = event.target.closest("[data-edit]");
     const deleteButton = event.target.closest("[data-delete]");
-    if (detailButton) run(() => openDetails(aquariums.find(row => row.id === detailButton.dataset.detail)));
-    if (editButton) run(() => openAquariumForm(aquariums.find(row => row.id === editButton.dataset.edit)));
-    if (deleteButton) run(() => removeAquarium(aquariums.find(row => row.id === deleteButton.dataset.delete)));
+    
+    if (editButton) {
+      event.stopPropagation();
+      run(() => openAquariumForm(aquariums.find(row => row.id === editButton.dataset.edit)));
+    } else if (deleteButton) {
+      event.stopPropagation();
+      run(() => removeAquarium(aquariums.find(row => row.id === deleteButton.dataset.delete)));
+    } else if (card) {
+      run(() => openDetails(aquariums.find(row => row.id === card.dataset.aquariumId)));
+    }
+  });
+
+  grid.addEventListener("keydown", event => {
+    if ((event.key === "Enter" || event.key === " ") && event.target.closest(".aquarium-card")) {
+      event.preventDefault();
+      const card = event.target.closest(".aquarium-card");
+      run(() => openDetails(aquariums.find(row => row.id === card.dataset.aquariumId)));
+    }
   });
   root.querySelector("#aquarium-add").onclick = () => run(() => openAquariumForm());
   search.oninput = () => draw();
