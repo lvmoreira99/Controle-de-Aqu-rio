@@ -3,9 +3,9 @@
 ## Contexto e arquitetura
 - O produto se chama **Controle de Aquário**. “AquaManager” aparece apenas em identificadores internos legados; não o use como nome exibido.
 - A aplicação é uma SPA mobile-first e PWA, servida como arquivos estáticos. O frontend usa HTML semântico, CSS próprio e módulos JavaScript ES6+ em `js/`; não há servidor Node.js/Express.
-- O `index.html` carrega Tailwind CSS, Font Awesome e Chart.js por CDN. O cliente Supabase v2 é importado por URL em `js/supabaseClient.js`. Reutilize essas dependências e o padrão existente; não adicione frameworks, bundlers ou pacotes sem autorização e explicação e.
+- O `index.html` carrega Tailwind CSS, Font Awesome e Chart.js por CDN. O cliente Supabase v2 é importado por URL em `js/supabaseClient.js`. Reutilize essas dependências e o padrão existente; não adicione frameworks, bundlers ou pacotes sem autorização e explicação completa do objetivo e como será usado.
 - As telas e regras ficam em `js/modules/`; `js/app.js` coordena a aplicação e `js/modules/shared.js` concentra utilitários compartilhados. Preserve essa organização e atualize `sw.js` quando adicionar ou renomear arquivos incluídos no cache do PWA.
-- O backend e os dados usam Supabase: PostgreSQL, Auth, Storage, RLS, migrations SQL e, quando aplicável, Edge Functions em `supabase/functions/`.
+- O backend e os dados usam Supabase: PostgreSQL, Auth, Storage, RLS, migrations SQL e, quando aplicável, Edge Functions em `supabase/functions/`. Se necessario também usa triggers.
 
 ## Supabase e banco de dados
 - O MCP `supabase-aquario` está configurado no workspace. Antes de escrever ou alterar queries, testes SQL ou migrations, consulte por MCP o schema, as colunas, as políticas de RLS e o estado atual do projeto. Não deduza nomes nem suponha que uma migration esteja aplicada.
