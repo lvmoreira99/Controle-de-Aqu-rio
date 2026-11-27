@@ -164,18 +164,44 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     }
   };
   let detailBody = "";
+  let rangeBody = "";
+  let detailsModal;
+  let rangesModal;
+  let rangeForm;
+  const makeModal = () => {
+    const controls = new Map();
+    return {
+      querySelector(selector) {
+        if (!controls.has(selector)) controls.set(selector, fakeElement());
+        return controls.get(selector);
+      },
+      querySelectorAll: () => []
+    };
+  };
   const module = await loadModule("../js/modules/aquarios.js", {
     "../supabaseClient.js": { supabase, BUCKET: "", deleteMedia() {}, uploadMedia() {}, signedMediaUrl() {} },
     "../app.js": {
-      modal(_title, body) {
+      modal(title, body) {
+        if (title.startsWith("Faixas ideais")) {
+          rangeBody = body;
+          rangesModal = makeModal();
+          return rangesModal;
+        }
         detailBody = body;
-        return { querySelector: () => fakeElement(), querySelectorAll: () => [] };
+        detailsModal = makeModal();
+        return detailsModal;
       },
       run: action => action(), state: { user: { id: "user" }, aquarioId: "" }, toast() {}
     },
     "./shared.js": {
       aquariumOptions() {}, attachImagePreview() {}, brl: value => `R$ ${Number(value)}`,
-      dateBR: value => value || "—", esc: value => String(value ?? ""), fetchRows() {}, formModal() {}, localDate() {}
+      dateBR: value => value || "—", esc: value => String(value ?? ""),
+      fetchRows: async () => [{ id: "r", aquario_id: "a", parametro_chave: "ph", valor_min: 6.5, valor_max: 7.5 }],
+      fetchWaterParameters: async () => [
+        { chave: "ph", nome: "pH do catálogo" }, { chave: "temperatura", nome: "Temperatura (°C)" },
+        { chave: "cloro", nome: "Cloro", legado: false }
+      ],
+      formModal: async options => { rangeForm = options; }, localDate() {}
     }
   }, {
     document: { querySelector: () => root },
@@ -189,6 +215,145 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(detailBody, /R\$ 7\.2 \/ mês/);
+  await detailsModal.querySelector("#details-ranges").onclick();
+  assert.match(rangeBody, /pH do catálogo/);
+  await rangesModal.querySelector("#range-add").onclick();
+  assert.ok(rangeForm.fields[0].options.some(option => option.value === "cloro" && option.label === "Cloro"));
+});
+
+test("catálogo de parâmetros é carregado do banco na ordem configurada e informa erros", async () => {
+  const rows = [{ chave: "cloro", nome: "Cloro", ordem: 16, legado: false }];
+  let failure = null;
+  let ordering;
+  const supabase = { from(table) {
+    assert.equal(table, "catalogo_parametros_agua");
+    return {
+      select() { return this; },
+      async order(column, options) {
+        ordering = [column, options.ascending];
+        return { data: rows, error: failure };
+      }
+    };
+  } };
+  const module = await loadModule("../js/modules/shared.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
+  });
+  assert.equal(await module.fetchWaterParameters(), rows);
+  assert.deepEqual(ordering, ["ordem", true]);
+  failure = new Error("Falha ao carregar catálogo");
+  await assert.rejects(module.fetchWaterParameters(), /Falha ao carregar catálogo/);
+});
+
+test("parâmetros validam medição e período personalizado preservando dados legados", async () => {
+    const catalog = [
+      { chave: "ph", nome: "pH", legado: false },
+      { chave: "oxigenio_dissolvido", nome: "Oxigênio Dissolvido", legado: false },
+      { chave: "cloro", nome: "Cloro", legado: false },
+      { chave: "reserva_alcalina", nome: "Reserva alcalina", legado: true }
+    ];
+    const elements = new Map();
+    const root = {
+      innerHTML: "",
+      querySelector(selector) {
+        if (!elements.has(selector)) {
+          let html = "";
+          const element = {
+            ...fakeElement(), value: "", hidden: false,
+            set innerHTML(value) {
+              html = value;
+              if (selector === "#chart-parameter") this.value = value.match(/<option value="([^"]+)"/)?.[1] || "";
+            },
+            get innerHTML() { return html; }
+          };
+          if (selector === "#chart-period") element.value = "10";
+          elements.set(selector, element);
+        }
+        return elements.get(selector);
+      }
+    };
+    const rows = [
+      { id: "2", aquario_id: "a", data_hora: "2026-01-02T12:00:00", ph: 8 },
+      { id: "1", aquario_id: "a", data_hora: "2025-01-01T12:00:00", ph: 7, reserva_alcalina: 2 }
+    ];
+    let inserted;
+    const supabase = {
+      from(table) {
+        return {
+          select() { return this; }, order() { return this; }, eq() { return this; },
+          insert(payload) { inserted = payload; return Promise.resolve({ error: null }); },
+          then(resolve, reject) {
+            return Promise.resolve({ data: table === "parametros_agua" ? rows : [], error: null }).then(resolve, reject);
+          }
+        };
+      }
+    };
+    let form;
+    let chart;
+    let order;
+    const state = { aquarioId: "" };
+    const module = await loadModule("../js/modules/parametros.js", {
+      "../supabaseClient.js": { supabase },
+      "../app.js": { run: action => action(), setAquariumContext() {}, state, toast() {} },
+      "./shared.js": {
+        aquariumOptions: async value => { order = value; return [{ id: "a", nome: "Primeiro" }, { id: "b", nome: "Segundo" }]; },
+        esc: value => String(value ?? ""), formModal: async options => { form = options; },
+        localDate: date => {
+          const d = date || new Date();
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        },
+        fetchWaterParameters: async () => catalog
+      }
+    }, {
+      document: { querySelector: () => root },
+      Date: class extends Date {
+        constructor(...args) { super(...(args.length ? args : [2026, 0, 15, 12])); }
+      },
+      window: { Chart: class { constructor(_canvas, config) { chart = config; } destroy() {} } }
+    });
+    await module.renderParametros();
+    assert.equal(order, "created_at");
+    assert.equal(elements.get("#parameter-aquarium").value, "a");
+    assert.equal(elements.get("#chart-parameter").value, "ph");
+    assert.match(elements.get("#measurement-head").innerHTML, /Oxigênio Dissolvido/);
+    assert.match(elements.get("#measurement-head").innerHTML, /Cloro/);
+    assert.match(elements.get("#measurement-head").innerHTML, /Reserva alcalina/);
+
+    await elements.get("#measurement-add").onclick();
+    assert.equal(form.record.aquario_id, undefined);
+    assert.equal(form.fields[0].required, true);
+    assert.deepEqual(Array.from(form.fields.slice(2, -1), field => field.name), ["ph", "oxigenio_dissolvido", "cloro"]);
+    const modal = { remove() {} };
+    const base = { aquario_id: "a", data_hora: "2026-01-02T12:00", observacoes: "teste" };
+    await assert.rejects(form.onSave(base, {}, modal), /ao menos um parâmetro/);
+    await assert.rejects(form.onSave({ ...base, aquario_id: "", ph: "7" }, {}, modal), /Selecione um aquário/);
+    await form.onSave({ ...base, aquario_id: "b", cloro: "0" }, {}, modal);
+    assert.equal(inserted.aquario_id, "b");
+    assert.equal(inserted.cloro, "0");
+
+    elements.get("#chart-period").value = "custom";
+    elements.get("#chart-period").onchange();
+    assert.equal(elements.get("#start-field").hidden, false);
+    assert.equal(elements.get("#chart-start").value, "2025-12-16");
+    assert.equal(elements.get("#chart-end").value, "2026-01-15");
+    assert.equal(elements.get("#period-error").hidden, true);
+    elements.get("#chart-start").value = "";
+    elements.get("#chart-start").onchange();
+    assert.match(elements.get("#period-error").textContent, /Informe as datas/);
+    elements.get("#chart-start").value = "2025-01-01";
+    elements.get("#chart-end").value = "2026-01-02";
+    elements.get("#chart-end").onchange();
+    assert.equal(elements.get("#period-error").hidden, true);
+    assert.deepEqual(Array.from(chart.data.datasets[0].data), [7, 8]);
+    elements.get("#chart-end").value = "2026-01-03";
+    elements.get("#chart-end").onchange();
+    assert.match(elements.get("#period-error").textContent, /366 dias/);
+    elements.get("#chart-end").value = "2024-12-31";
+    elements.get("#chart-end").onchange();
+    assert.equal(elements.get("#period-error").hidden, false);
+    state.aquarioId = "b";
+    await module.renderParametros();
+    assert.equal(elements.get("#parameter-aquarium").value, "b");
 });
 
 test("fauna agrupa por nome, categoria e nome científico sem misturar espécies", async () => {
@@ -733,7 +898,9 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
 
 test("sininho mostra prazos vencidos de unidades sem alertar unidades descartadas", async () => {
   const fixtures = {
-    aquarios: [], faixas_ideais_parametros: [], parametros_agua: [], itens: [],
+    aquarios: [{ id: "a", nome: "Tanque" }],
+    faixas_ideais_parametros: [{ aquario_id: "a", parametro_chave: "cloro", valor_min: 0, valor_max: 0.5, ativo: true }],
+    parametros_agua: [{ aquario_id: "a", cloro: 1 }], itens: [],
     cronogramas_manutencao: [], notificacoes: [],
     itens_unidades: [
       { item_id: "i", nome_item: "Medidor", identificacao: "M1", status: "ativo", instrumento: true,
@@ -776,7 +943,8 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
       modal(_title, body) { modalBody = body; return { querySelectorAll: () => [] }; },
       state: { user: { id: "user" } }, toast() {}
     },
-    "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26" }
+    "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26",
+      fetchWaterParameters: async () => [{ chave: "cloro", nome: "Cloro do catálogo" }] }
   }, {
     document: { querySelector: selector => selector === "#notification-bell" ? bell : badge },
     window: { setInterval: () => 1 },
@@ -784,11 +952,12 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
   });
   module.initializeNotificationBell();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(badge.textContent, "3");
+  assert.equal(badge.textContent, "4");
   await bell.onclick();
   assert.match(modalBody, /Manutenção vence hoje — Medidor \(M1\)/);
   assert.match(modalBody, /Calibração vencida — Medidor \(M1\)/);
   assert.match(modalBody, /Garantia vencida — Medidor \(M1\)/);
+  assert.match(modalBody, /Cloro do catálogo: 1/);
   assert.doesNotMatch(modalBody, /M2|M3|M4/);
 });
 

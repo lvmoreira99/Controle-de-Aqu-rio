@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
-import { aquariumOptions, brl, dateBR, esc, localDate } from "./shared.js";
+import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
 const tables = [
   "profiles",
@@ -170,13 +170,14 @@ export async function renderConfiguracoes() {
         supabase.from("itens").select("*").order("subcategoria_item"),
         supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
         supabase.from("cronogramas_manutencao").select("*").eq("ativo", true).order("proxima_execucao"),
-        supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false })
+        supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
+        fetchWaterParameters()
       ]);
     } catch (error) {
       reportWindow.close();
       throw error;
     }
-    const [aquariums, faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult] = reportData;
+    const [aquariums, faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult, catalog] = reportData;
     for (const result of [faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
       if (result.error) {
         reportWindow.close();
@@ -184,13 +185,14 @@ export async function renderConfiguracoes() {
       }
     }
     const aquariumById = new Map(aquariums.map(item => [item.id, item]));
+    const parameterLabels = new Map(catalog.map(parameter => [parameter.chave, parameter.nome]));
     const faunaById = new Map((faunaGroupsResult.data || []).map(item => [item.id, item]));
     const cell = value => `<td>${esc(value ?? "—")}</td>`;
     const aquariumCards = aquariums.map(aquarium => {
       const measurements = (measurementsResult.data || []).find(row => row.aquario_id === aquarium.id);
       return `<section><h2>${esc(aquarium.nome)}</h2><p>${esc(aquarium.categoria_agua)} · ${esc(aquarium.status)} · ${Number(aquarium.litragem_bruta || 0)} L · ${brl(aquarium.custo_aquisicao)}</p>
         <p>Dimensões: ${aquarium.comprimento_cm} × ${aquarium.largura_cm} × ${aquarium.altura_cm} cm · Filtragem: ${esc(aquarium.tipo_filtragem)} · Montagem: ${dateBR(aquarium.data_montagem)}</p>
-        <p>Última medição: ${measurements ? new Date(measurements.data_hora).toLocaleString("pt-BR") : "Sem medições"} · Temperatura: ${measurements?.temperatura ?? "—"} °C · pH: ${measurements?.ph ?? "—"}</p>
+        <p>Última medição: ${measurements ? new Date(measurements.data_hora).toLocaleString("pt-BR") : "Sem medições"} · ${esc(parameterLabels.get("temperatura"))}: ${measurements?.temperatura ?? "—"} · ${esc(parameterLabels.get("ph"))}: ${measurements?.ph ?? "—"}</p>
         <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade ativa</th></tr></thead><tbody>
         ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id && Number(row.quantidade) > 0).map(row => `<tr>${cell(faunaById.get(row.grupo_id)?.nome_popular)}${cell(faunaById.get(row.grupo_id)?.categoria_fauna)}${cell(row.quantidade)}</tr>`).join("") || `<tr><td colspan="3">Sem registros.</td></tr>`}</tbody></table>
         <h3>Itens</h3><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Potência</th></tr></thead><tbody>

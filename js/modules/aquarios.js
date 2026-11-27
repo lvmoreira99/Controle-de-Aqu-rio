@@ -1,22 +1,6 @@
 import { supabase, BUCKET, deleteMedia, uploadMedia, signedMediaUrl } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
-import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, formModal, localDate } from "./shared.js";
-
-const parameterLabels = {
-  temperatura: "Temperatura",
-  ph: "pH",
-  amonia: "Amônia",
-  nitrito: "Nitrito",
-  nitrato: "Nitrato",
-  gh: "GH",
-  kh: "KH",
-  fosfato: "Fosfato",
-  co2: "CO₂",
-  salinidade: "Salinidade",
-  calcio: "Cálcio",
-  magnesio: "Magnésio",
-  reserva_alcalina: "Reserva alcalina"
-};
+import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, fetchWaterParameters, formModal, localDate } from "./shared.js";
 const statusLabels = { ativo: "Ativo", em_ciclagem: "Em ciclagem", desativado: "Desativado" };
 
 export async function renderAquarios() {
@@ -41,24 +25,29 @@ export async function renderAquarios() {
   const columnPicker = root.querySelector("#aquarium-columns");
   let aquariums = [];
   let summaries = new Map();
+  let catalog = [];
+  let parameterLabels = new Map();
   const savedColumns = localStorage.getItem("aquarium-grid-columns");
   columnPicker.value = ["1", "2", "3"].includes(savedColumns) ? savedColumns : "3";
 
   const load = async () => {
-    const [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult] = await Promise.all([
+    const [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult, parameters] = await Promise.all([
       supabase.from("aquarios").select("*").order("nome", { ascending: true }),
       supabase.from("fauna_saldos").select("aquario_id,quantidade"),
       supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
       supabase.from("itens").select("aquario_id,subcategoria_item,potencia_watts,horas_uso_dia")
         .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).maybeSingle(),
-      supabase.from("custos_manutencao").select("aquario_id,valor")
+      supabase.from("custos_manutencao").select("aquario_id,valor"),
+      fetchWaterParameters()
     ]);
     for (const result of [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult]) {
       if (result.error) throw result.error;
     }
 
     aquariums = aquariumsResult.data || [];
+    catalog = parameters;
+    parameterLabels = new Map(catalog.map(parameter => [parameter.chave, parameter.nome]));
     const latestMeasurements = new Map();
     for (const measurement of measurementResult.data || []) {
       if (!latestMeasurements.has(measurement.aquario_id)) latestMeasurements.set(measurement.aquario_id, measurement);
@@ -109,7 +98,7 @@ export async function renderAquarios() {
           <p class="muted">Filtragem: ${esc(aquarium.tipo_filtragem)} · Montado em ${dateBR(aquarium.data_montagem)}</p>
           <div class="aquarium-metrics">
             <div><small>Fauna ativa</small><strong>${summary.activeFauna}</strong></div>
-            <div><small>pH / Temp.</small><strong>${summary.measurement?.ph ?? "—"} / ${summary.measurement?.temperatura ?? "—"}</strong></div>
+            <div><small>${esc(parameterLabels.get("ph"))} / ${esc(parameterLabels.get("temperatura"))}</small><strong>${summary.measurement?.ph ?? "—"} / ${summary.measurement?.temperatura ?? "—"}</strong></div>
             <div><small>Energia/mês</small><strong>${brl(summary.energyCost)}</strong><small>${summary.energyKwh.toFixed(2)} kWh</small></div>
           </div>
           <div class="aquarium-actions">
@@ -294,12 +283,14 @@ export async function renderAquarios() {
   };
 
   const openRanges = async aquarium => {
+    const parameterOrder = new Map(catalog.map((parameter, index) => [parameter.chave, index]));
     const rows = (await fetchRows("faixas_ideais_parametros", null))
-      .filter(range => range.aquario_id === aquarium.id);
+      .filter(range => range.aquario_id === aquarium.id)
+      .sort((a, b) => parameterOrder.get(a.parametro_chave) - parameterOrder.get(b.parametro_chave));
     const body = `<div class="range-header"><p class="muted">Defina os limites usados para os alertas deste aquário.</p>
       <button class="btn primary" id="range-add"><i class="fa-solid fa-plus"></i> Nova faixa</button></div>
       <div class="tablewrap"><table><thead><tr><th>Parâmetro</th><th>Mínimo</th><th>Máximo</th><th>Ações</th></tr></thead><tbody>
-      ${rows.map(range => `<tr><td>${esc(parameterLabels[range.parametro_chave] || range.parametro_chave)}</td>
+      ${rows.map(range => `<tr><td>${esc(parameterLabels.get(range.parametro_chave))}</td>
         <td>${esc(range.valor_min)}</td><td>${esc(range.valor_max)}</td><td>
         <button class="btn" data-range-edit="${esc(range.id)}">Editar</button>
         <button class="btn danger" data-range-delete="${esc(range.id)}">Excluir</button></td></tr>`).join("")}
@@ -326,7 +317,7 @@ export async function renderAquarios() {
       .map(item => item.parametro_chave);
     const fields = [
       { name: "parametro_chave", label: "Parâmetro", type: "select", required: true, value: range?.parametro_chave || "", placeholder: "Selecione...", options:
-        Object.entries(parameterLabels).map(([value, label]) => ({ value, label }))
+        catalog.map(parameter => ({ value: parameter.chave, label: parameter.nome }))
           .filter(option => !existing.includes(option.value) || option.value === range?.parametro_chave) },
       { name: "valor_min", label: "Valor mínimo", type: "number", step: "0.001", required: true },
       { name: "valor_max", label: "Valor máximo", type: "number", step: "0.001", required: true },

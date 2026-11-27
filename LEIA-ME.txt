@@ -25,6 +25,8 @@ SUPABASE
 - A migration supabase/migrations/20261128020000_controles_complementares_itens.sql permite classificar cada item em vários controles, sem alterar os saldos existentes. As classificações começam vazias nos itens anteriores e não ativam automaticamente as funcionalidades ainda pendentes.
 - A migration supabase/migrations/20261128030000_estoque_lotes_locais_patrimonio.sql implementa lotes, validade, locais e movimentos de estoque; sincroniza o saldo agregado com os saldos por local/lote/unidade e integra o patrimônio sem duplicar unidades. Foi aplicada ao projeto Controle de Aquário pelo SQL Editor e registrada no histórico de migrations como versão 20261128030000, na mesma transação.
 - A migration supabase/migrations/20261130010000_itens_compras_validade.sql exige que os registros de teste de itens estejam vazios. Remove Nome e SKU, registra os dados da compra inicial e cria avisos persistentes de validade. Foi aplicada ao projeto Controle de Aquário e registrada no Supabase como versão 20261126230015.
+- A migration supabase/migrations/20261127022929_parametros_agua_adicionais.sql acrescenta oxigênio dissolvido, potássio, ferro e TDS às medições e às faixas ideais, preservando a reserva alcalina já registrada. Foi aplicada ao projeto Controle de Aquário e registrada no Supabase como versão 20261127022929.
+- A migration supabase/migrations/20261127025645_catalogo_parametros_agua.sql cria o catálogo compartilhado de parâmetros, acrescenta cloro e amplia a precisão da salinidade. Ao cadastrar um novo aquário, o banco cria 17 faixas iniciais ativas; aquários e faixas anteriores não são alterados. Foi aplicada ao projeto Controle de Aquário e registrada como versão 20261127025645.
 - O custo de aquisição adicionado à tabela aquarios inicia em R$ 0,00; revise o valor do seu aquário existente em Aquários > Editar. Nenhum custo foi presumido.
 - A ciclagem é verificada diariamente às 00h de São Paulo (03:00 UTC): 45 dias para água doce e 60 dias para salgada. A conclusão atualiza o status e cria uma notificação persistente.
 
@@ -42,6 +44,8 @@ registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
 Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
+- Em Parâmetros, o pH e, quando não há aquário selecionado no contexto global, o primeiro aquário cadastrado são selecionados inicialmente. O período personalizado começa com a data atual e os 30 dias anteriores; inclui as datas inicial e final, com intervalo de até 366 dias. Para registrar uma medição, escolha o aquário no formulário e informe ao menos um parâmetro; observações isoladas não são suficientes.
+- Os nomes, a ordem e as faixas padrão dos parâmetros são mantidos em catalogo_parametros_agua. As faixas de cada aquário podem ser editadas ou desativadas em Aquários > Detalhes > Faixas ideais. Revise as faixas iniciais conforme as necessidades dos organismos e o tipo de aquário.
 - Fauna e Flora mantém o saldo por item e aquário independentemente das entradas. Os cartões mostram indivíduos ativos e seus detalhes têm abas de aquários, entradas e movimentações. Transferências preservam o total; baixas reduzem o saldo da origem.
 - A migration supabase/migrations/20261129010000_fauna_saldos_movimentos.sql preserva os registros antigos e inicializa o novo saldo com os indivíduos ativos. Os registros e eventos anteriores são identificados como legado, pois divisões antigas podem parecer entradas e suas quantidades nem sempre representam a movimentação real.
 - A migration supabase/migrations/20261129020000_fauna_legado_sem_log.sql impede que a transferência de registros arquivados na exclusão de um aquário gere eventos legados duplicados.
@@ -59,6 +63,7 @@ VALIDAÇÕES E DADOS
 - As alterações de saldo e transferência são registradas em `itens_estoque_movimentos`; o histórico antigo permanece, sem inferir lotes ou locais anteriores. Ao excluir um item, os movimentos mantêm o nome e as unidades patrimoniais permanecem no backup, enquanto os saldos/lotes vinculados ao item são removidos.
 - Ao escolher uma imagem JPG, PNG ou WEBP de até 5 MB nos formulários, a prévia é exibida antes de salvar.
 - O teste SQL em supabase/tests/related_owner.sql verifica cadastros e bloqueios de vínculos entre usuários. Execute-o no editor SQL com as permissões necessárias; os registros temporários são revertidos.
+- O teste SQL em supabase/tests/catalogo_parametros_agua.sql verifica as 17 faixas iniciais, cloro, salinidade, alterações manuais e isolamento de usuários; os dados de teste são revertidos.
 - O teste SQL em supabase/tests/baixa_estoque.sql verifica baixas válidas e inválidas, com registros temporários revertidos.
 - O teste SQL em supabase/tests/historico_saldos_itens.sql verifica registro de movimentos, validações e isolamento entre usuários; seus registros são revertidos.
 - O teste SQL em supabase/tests/patrimonio_itens.sql verifica eventos de patrimônio, datas e isolamento entre usuários; seus registros são revertidos.

@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 import { modal, state, toast } from "../app.js";
-import { dateBR, esc, localDate } from "./shared.js";
+import { dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
 let refreshTimer;
 let knownNotificationIds = new Set();
@@ -10,7 +10,7 @@ let currentUserId;
 const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
 
 async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult] = await Promise.all([
+  const [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult, catalog] = await Promise.all([
     supabase.from("aquarios").select("id,nome,categoria_agua"),
     supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
     supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
@@ -18,13 +18,15 @@ async function loadNotificationData() {
     supabase.from("cronogramas_manutencao").select("id,titulo,aquario_id,proxima_execucao").eq("ativo", true).lte("proxima_execucao", localDate()),
     supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
       .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
-    supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50)
+    supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50),
+    fetchWaterParameters()
   ]);
   for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, routinesResult, unitsResult, notificationsResult]) {
     if (result.error) throw result.error;
   }
 
   const aquariums = aquariumsResult.data || [];
+  const parameterLabels = new Map(catalog.map(parameter => [parameter.chave, parameter.nome]));
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
   const rangesByAquarium = new Map();
   for (const range of rangesResult.data || []) {
@@ -49,7 +51,7 @@ async function loadNotificationData() {
       alerts.push({
         type: "parameter",
         title: `Parâmetro fora da faixa — ${labelAquarium(aquariumById.get(aquariumId))}`,
-        message: outOfRange.map(range => `${range.parametro_chave}: ${measurement[range.parametro_chave]} (ideal ${range.valor_min}–${range.valor_max})`).join(" · "),
+        message: outOfRange.map(range => `${parameterLabels.get(range.parametro_chave)}: ${measurement[range.parametro_chave]} (ideal ${range.valor_min}–${range.valor_max})`).join(" · "),
         href: "#parametros"
       });
     }

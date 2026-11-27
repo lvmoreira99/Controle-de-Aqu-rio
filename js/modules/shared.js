@@ -9,6 +9,14 @@ export const esc = value => String(value ?? "").replace(/[&<>"']/g, character =>
   "'": "&#39;"
 }[character]));
 
+export async function fetchWaterParameters() {
+  const { data, error } = await supabase.from("catalogo_parametros_agua")
+    .select("chave,nome,ordem,legado").order("ordem", { ascending: true });
+  if (error) throw error;
+  if (!data?.length) throw new Error("O catálogo de parâmetros está vazio.");
+  return data;
+}
+
 export const normalizeSuggestion = value => (value || "").trim().toLocaleLowerCase("pt-BR")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -188,11 +196,11 @@ export function attachImagePreview(input) {
   });
 }
 
-export async function aquariumOptions() {
+export async function aquariumOptions(orderBy = "nome") {
   const { data, error } = await supabase
     .from("aquarios")
     .select("id,nome,categoria_agua,status,litragem_bruta,custo_aquisicao")
-    .order("nome", { ascending: true });
+    .order(orderBy, { ascending: true });
   if (error) throw error;
   return data || [];
 }

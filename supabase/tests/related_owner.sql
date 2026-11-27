@@ -30,7 +30,7 @@ BEGIN
   INSERT INTO public.aquario_galeria (user_id, aquario_id, foto_url, storage_path) VALUES (u, aquarium, 'teste', 'teste');
   INSERT INTO public.fauna (user_id, aquario_id, nome_popular, quantidade) VALUES (u, aquarium, 'Teste', 1);
   INSERT INTO public.parametros_agua (user_id, aquario_id, ph) VALUES (u, aquarium, 7);
-  INSERT INTO public.faixas_ideais_parametros (user_id, aquario_id, parametro_chave, valor_min, valor_max) VALUES (u, aquarium, 'ph', 6, 8);
+  UPDATE public.faixas_ideais_parametros SET valor_min = 6, valor_max = 8 WHERE aquario_id = aquarium AND parametro_chave = 'ph';
   INSERT INTO public.custos_manutencao (user_id, aquario_id, cronograma_id, descricao, valor) VALUES (u, aquarium, routine, 'Teste', 1);
 
   PERFORM set_config('request.jwt.claim.sub', other_user::text, true);

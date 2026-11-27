@@ -80,6 +80,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .chart-card .empty{position:absolute;inset:40% 0 auto}
 .inline-field{min-width:190px;max-width:320px}
 .inline-field select{margin-top:4px}
+.period-error{margin:-8px 0 15px;color:var(--red);font-size:.82rem}
 .out-of-range{color:#ff8795;font-weight:700;background:#421f2a66}
 .low-stock{display:block;color:#ffb6a8;font-size:.75rem}
 .fauna-name{display:flex;align-items:center;gap:9px}
