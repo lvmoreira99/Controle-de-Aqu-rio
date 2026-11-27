@@ -74,7 +74,7 @@ export async function renderRotinas() {
   const userId = state.user?.id;
   if (!userId) throw new Error("Faça login para visualizar suas rotinas.");
 
-  root.innerHTML = `<div class="pagehead">
+  root.innerHTML = `<div class="pagehead routine-pagehead">
       <div><div class="eyebrow">CUIDADOS DO AQUÁRIO</div><h1>Rotinas</h1>
       <p class="muted">Acompanhe as trocas de água e as tarefas dos seus aquários.</p></div>
     </div>
@@ -290,6 +290,7 @@ export async function renderRotinas() {
         <button class="btn primary" type="submit">Salvar</button></div>
     </form>`;
     const container = modal("Registrar TPA", content);
+    container.classList.add("routine-modalback");
     const form = container.querySelector("form");
     const aquariumField = form.elements.namedItem("aquario_id");
     const percentField = form.elements.namedItem("percentual_agua_substituida");
@@ -361,6 +362,7 @@ export async function renderRotinas() {
         <button class="btn primary" type="submit">Salvar</button></div>
     </form>`;
     const container = modal("Criar Tarefa", content);
+    container.classList.add("routine-modalback");
     const form = container.querySelector("form");
     let taskType = "pontual";
     const recurringFields = form.querySelector("[data-recurring-fields]");
@@ -432,6 +434,7 @@ export async function renderRotinas() {
       <button class="btn primary" type="button" data-quick-add="tpa">Registrar TPA</button>
       <button class="btn" type="button" data-quick-add="task">Criar Tarefa</button>
     </div>`);
+    container.classList.add("routine-modalback");
     container.querySelectorAll("[data-quick-add]").forEach(button => {
       button.addEventListener("click", () => {
         container.remove();
