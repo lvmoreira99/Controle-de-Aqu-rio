@@ -1,9 +1,11 @@
-const CACHE = "controle-aquario-v29";
+const CACHE = "controle-aquario-v30";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icons/icon.svg",
+  "./icons/edit.svg",
+  "./icons/delete.svg",
   "./css/style.css",
   "./css/fauna.css",
   "./js/app.js",
@@ -21,7 +23,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path => new Request(path, { cache: "reload" })))));
   self.skipWaiting();
 });
 

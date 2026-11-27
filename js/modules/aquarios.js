@@ -86,15 +86,16 @@ export async function renderAquarios() {
 
     grid.innerHTML = visible.map(aquarium => {
       const summary = summaries.get(aquarium.id);
-      return `<article class="card aquarium-card" data-aquarium-id="${esc(aquarium.id)}" role="button" tabindex="0" aria-label="Aquário ${esc(aquarium.nome)}" style="cursor: pointer;">
+      return `<article class="card aquarium-card" data-aquarium-id="${esc(aquarium.id)}">
+        <button type="button" class="aquarium-detail-trigger" data-detail="${esc(aquarium.id)}" aria-label="Ver detalhes de ${esc(aquarium.nome)}"></button>
         <div class="aquarium-cover">
           <img data-cover="${esc(aquarium.id)}" alt="" loading="lazy" hidden>
           <div class="cover-placeholder"><i class="fa-solid fa-fish-fins"></i></div>
           <div class="aquarium-header-actions">
             <span class="badge aquarium-status status-${esc(aquarium.status)}">${esc(statusLabels[aquarium.status] || aquarium.status)}</span>
             <div class="aquarium-icon-buttons">
-              <button class="icon-btn" data-edit="${esc(aquarium.id)}" aria-label="Editar ${esc(aquarium.nome)}" title="Editar"><i class="fa-solid fa-pen"></i></button>
-              <button class="icon-btn danger" data-delete="${esc(aquarium.id)}" aria-label="Excluir ${esc(aquarium.nome)}" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+              <button type="button" class="icon-btn" data-edit="${esc(aquarium.id)}" aria-label="Editar ${esc(aquarium.nome)}" title="Editar"><span class="aquarium-icon aquarium-icon-edit" aria-hidden="true"></span></button>
+              <button type="button" class="icon-btn danger" data-delete="${esc(aquarium.id)}" aria-label="Excluir ${esc(aquarium.nome)}" title="Excluir"><span class="aquarium-icon aquarium-icon-delete" aria-hidden="true"></span></button>
             </div>
           </div>
         </div>
@@ -471,26 +472,16 @@ export async function renderAquarios() {
   };
 
   grid.addEventListener("click", event => {
-    const card = event.target.closest(".aquarium-card");
+    const detailButton = event.target.closest("[data-detail]");
     const editButton = event.target.closest("[data-edit]");
     const deleteButton = event.target.closest("[data-delete]");
-    
+
     if (editButton) {
-      event.stopPropagation();
       run(() => openAquariumForm(aquariums.find(row => row.id === editButton.dataset.edit)));
     } else if (deleteButton) {
-      event.stopPropagation();
       run(() => removeAquarium(aquariums.find(row => row.id === deleteButton.dataset.delete)));
-    } else if (card) {
-      run(() => openDetails(aquariums.find(row => row.id === card.dataset.aquariumId)));
-    }
-  });
-
-  grid.addEventListener("keydown", event => {
-    if ((event.key === "Enter" || event.key === " ") && event.target.closest(".aquarium-card")) {
-      event.preventDefault();
-      const card = event.target.closest(".aquarium-card");
-      run(() => openDetails(aquariums.find(row => row.id === card.dataset.aquariumId)));
+    } else if (detailButton) {
+      run(() => openDetails(aquariums.find(row => row.id === detailButton.dataset.detail)));
     }
   });
   root.querySelector("#aquarium-add").onclick = () => run(() => openAquariumForm());

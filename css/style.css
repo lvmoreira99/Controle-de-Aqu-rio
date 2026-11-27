@@ -36,17 +36,21 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .aquarium-grid[data-columns="1"]{grid-template-columns:1fr}
 .aquarium-grid[data-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .aquarium-grid>.empty{grid-column:1/-1}
-.aquarium-card{overflow:hidden;padding:0}
+.aquarium-card{position:relative;overflow:hidden;padding:0}
+.aquarium-detail-trigger{position:absolute;inset:0;z-index:1;width:100%;height:100%;border:0;background:transparent;border-radius:inherit}
+.aquarium-detail-trigger:focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
 .aquarium-cover{height:170px;position:relative;background:linear-gradient(140deg,#113448,#0b202e);display:grid;place-items:center}
 .aquarium-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cover-placeholder{color:#45849a;font-size:2.5rem}
-.aquarium-header-actions{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.aquarium-header-actions{position:absolute;z-index:2;top:12px;right:12px;display:flex;align-items:center;gap:8px;pointer-events:none}
 .aquarium-icon-buttons{display:flex;gap:6px;pointer-events:auto}
 .icon-btn{border:0;background:rgba(16,31,45,0.9);color:#e8f2f8;width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1rem;cursor:pointer;transition:all 0.2s;backdrop-filter:blur(8px);border:1px solid rgba(38,60,77,0.6)}
 .icon-btn:hover{background:rgba(23,52,72,0.95);border-color:#0891b2;color:var(--cyan)}
 .icon-btn.danger{color:var(--red)}
 .icon-btn.danger:hover{background:rgba(75,32,43,0.95);border-color:var(--red);color:#fff}
-.aquarium-status{position:absolute;top:12px;right:12px}
+.aquarium-icon{display:block;width:18px;height:18px;background:currentColor;mask-position:center;mask-size:contain;mask-repeat:no-repeat}
+.aquarium-icon-edit{mask-image:url("../icons/edit.svg")}
+.aquarium-icon-delete{mask-image:url("../icons/delete.svg")}
 .status-em_ciclagem{background:#533d1c;color:#ffe0a0}
 .status-desativado{background:#35414a;color:#c6d0d5}
 .aquarium-card-body{padding:18px}
@@ -56,7 +60,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .aquarium-metrics>div{display:grid;gap:4px;padding:10px;background:#0b1c29;border-radius:10px;min-width:0}
 .aquarium-metrics small{font-size:.72rem;color:var(--muted)}
 .aquarium-metrics strong{font-size:.9rem;overflow-wrap:anywhere}
-.aquarium-actions,.row-actions{display:none;flex-wrap:wrap;gap:7px}
+.aquarium-actions,.row-actions{display:flex;flex-wrap:wrap;gap:7px}
 .row-actions .btn,.aquarium-actions .btn{padding:8px 10px;font-size:.8rem}
 .dimension-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .field-wide{grid-column:1/-1}

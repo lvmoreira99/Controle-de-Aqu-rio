@@ -40,6 +40,28 @@ test("módulos alterados possuem sintaxe válida", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
 });
 
+test("service worker atualiza o cache dos arquivos alterados", async () => {
+  const handlers = {};
+  let cacheName;
+  let requests;
+  let installation;
+  const context = vm.createContext({
+    self: { addEventListener: (name, handler) => { handlers[name] = handler; }, skipWaiting() {} },
+    caches: { open: async name => {
+      cacheName = name;
+      return { addAll: async items => { requests = items; } };
+    } },
+    Request: class { constructor(path, options) { this.path = path; this.cache = options.cache; } }
+  });
+  new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8")).runInContext(context);
+  handlers.install({ waitUntil: promise => { installation = promise; } });
+  await installation;
+  assert.notEqual(cacheName, "controle-aquario-v29");
+  for (const path of ["./js/modules/aquarios.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
+    assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
+  }
+});
+
 test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   const elements = new Map();
   const root = {
@@ -168,6 +190,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   let detailsModal;
   let rangesModal;
   let rangeForm;
+  const modalTitles = [];
   const makeModal = () => {
     const controls = new Map();
     return {
@@ -182,6 +205,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     "../supabaseClient.js": { supabase, BUCKET: "", deleteMedia() {}, uploadMedia() {}, signedMediaUrl() {} },
     "../app.js": {
       modal(title, body) {
+        modalTitles.push(title);
         if (title.startsWith("Faixas ideais")) {
           rangeBody = body;
           rangesModal = makeModal();
@@ -194,14 +218,14 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
       run: action => action(), state: { user: { id: "user" }, aquarioId: "" }, toast() {}
     },
     "./shared.js": {
-      aquariumOptions() {}, attachImagePreview() {}, brl: value => `R$ ${Number(value)}`,
+      aquariumOptions: async () => [], attachImagePreview() {}, brl: value => `R$ ${Number(value)}`,
       dateBR: value => value || "—", esc: value => String(value ?? ""),
       fetchRows: async () => [{ id: "r", aquario_id: "a", parametro_chave: "ph", valor_min: 6.5, valor_max: 7.5 }],
       fetchWaterParameters: async () => [
         { chave: "ph", nome: "pH do catálogo" }, { chave: "temperatura", nome: "Temperatura (°C)" },
         { chave: "cloro", nome: "Cloro", legado: false }
       ],
-      formModal: async options => { rangeForm = options; }, localDate() {}
+      formModal: async options => { rangeForm = options; return { querySelector: () => null }; }, localDate() {}
     }
   }, {
     document: { querySelector: () => root },
@@ -212,6 +236,15 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
   assert.match(grid.innerHTML, /R\$ 7\.2/);
   assert.match(grid.innerHTML, /7\.20 kWh/);
+  assert.match(grid.innerHTML, /class="aquarium-detail-trigger" data-detail="a"/);
+  assert.match(grid.innerHTML, /aquarium-status[\s\S]*data-edit="a"[\s\S]*data-delete="a"/);
+  grid.click({ target: { closest: selector => selector === "[data-edit]" ? { dataset: { edit: "a" } } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(rangeForm.title, "Editar aquário");
+  assert.equal(modalTitles.length, 0);
+  grid.click({ target: { closest: selector => selector === "[data-delete]" ? { dataset: { delete: "a" } } : null } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(modalTitles[0], "Excluir A");
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(detailBody, /R\$ 7\.2 \/ mês/);
@@ -1056,34 +1089,4 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
         if (!elements.has(selector)) elements.set(selector, fakeElement());
         return elements.get(selector);
       },
-      querySelectorAll: () => []
-    },
-    window: {
-      addEventListener: (name, callback) => { listeners[name] = callback; },
-      setTimeout: callback => { timers.push(callback); },
-      clearTimeout() {}
-    },
-    navigator: {},
-    location: { hash: "#itens" },
-    sessionStorage: {
-      getItem: key => storage.get(key) || null,
-      setItem: (key, value) => storage.set(key, value),
-      removeItem: key => storage.delete(key)
-    }
-  });
-  await new Promise(resolve => setImmediate(resolve));
-  authListener("PASSWORD_RECOVERY", { user });
-  timers.shift()();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(screens.at(-1), "recovery");
-  const queriesBeforeNavigation = aquariumQueries;
-  listeners.hashchange();
-  await app.refresh();
-  assert.equal(screens.at(-1), "recovery");
-  assert.equal(aquariumQueries, queriesBeforeNavigation);
-
-  user = null;
-  await app.refresh();
-  assert.equal(screens.at(-1), "login");
-  assert.equal(storage.has("recovery"), false);
-});
+      querySelect
