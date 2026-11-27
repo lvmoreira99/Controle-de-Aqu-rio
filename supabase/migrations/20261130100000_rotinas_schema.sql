@@ -213,6 +213,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.fn_rotinas_after_insert()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE

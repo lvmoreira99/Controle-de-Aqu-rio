@@ -225,8 +225,11 @@ export async function renderRotinas() {
       </article>`)
     ].join("");
 
-    const taskItems = [
-      ...punctualAndRecurring.map(row => taskMarkup(row, aquariumsById.get(row.aquario_id)?.nome, false)),
+    const pendingTasks = punctualAndRecurring.filter(row => row.status === "pendente")
+      .map(row => taskMarkup(row, aquariumsById.get(row.aquario_id)?.nome, false)).join("");
+    const completedTasks = [
+      ...punctualAndRecurring.filter(row => row.status === "concluida")
+        .map(row => taskMarkup(row, aquariumsById.get(row.aquario_id)?.nome, false)),
       ...completedOccurrences.map(row => {
         const parent = routines.find(routine => routine.id === row.rotina_id);
         return taskMarkup({
@@ -240,13 +243,15 @@ export async function renderRotinas() {
       })
     ].join("");
 
+    const taskSections = `${pendingTasks ? `<h4 class="routine-task-group-title">Pendentes</h4>${pendingTasks}` : ""}
+      ${completedTasks ? `<h4 class="routine-task-group-title">Concluídas</h4>${completedTasks}` : ""}`;
     events.innerHTML = `<section class="routine-event-section"><h3>TPAs do Dia</h3>${tpaItems || `<p class="muted">Nenhuma TPA neste dia.</p>`}</section>
-      <section class="routine-event-section"><h3>Tarefas do Dia</h3>${taskItems || `<p class="muted">Nenhuma tarefa neste dia.</p>`}</section>`;
+      <section class="routine-event-section"><h3>Tarefas do Dia</h3>${taskSections || `<p class="muted">Nenhuma tarefa neste dia.</p>`}</section>`;
   };
 
   function taskMarkup(row, aquariumName, historical) {
     const completed = row.status === "concluida";
-    const name = historical ? row.titulo : row.titulo;
+    const name = row.titulo;
     return `<article class="routine-event-card${completed ? " is-completed" : ""}">
       <div class="routine-task-copy"><strong>${esc(name)}</strong>
         <small>${esc(aquariumName || "Geral / Todos os Aquários")}</small>

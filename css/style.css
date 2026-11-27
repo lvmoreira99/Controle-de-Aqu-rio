@@ -176,6 +176,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .routine-day-details .section-head{margin-bottom:0}
 .routine-event-section{margin-top:16px}
 .routine-event-section h3{margin:0 0 9px;font:700 1rem Manrope}
+.routine-task-group-title{margin:12px 0 6px;color:var(--muted);font-size:.84rem;font-weight:700}
 .routine-event-card{justify-content:space-between;gap:12px;margin:8px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#0b1c29}
 .routine-event-card>div:first-child{display:grid;gap:5px;min-width:0}
 .routine-event-card p{margin:0;color:var(--muted);overflow-wrap:anywhere}
