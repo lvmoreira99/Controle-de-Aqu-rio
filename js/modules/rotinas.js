@@ -104,7 +104,7 @@ export async function renderRotinas() {
   let aquariums = [];
   let routines = [];
   let executions = [];
-  let filterAquariumId = state.aquarioId || "";
+  let filterAquariumId = "";
   let selectedDate = localDate();
   let displayedMonth = new Date(`${selectedDate}T12:00:00`);
   const aquariumFilter = root.querySelector("#routine-aquarium-filter");

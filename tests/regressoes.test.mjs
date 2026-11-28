@@ -57,10 +57,112 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8")).runInContext(context);
   handlers.install({ waitUntil: promise => { installation = promise; } });
   await installation;
-  assert.notEqual(cacheName, "controle-aquario-v29");
-  for (const path of ["./js/modules/aquarios.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
+  assert.notEqual(cacheName, "controle-aquario-v38");
+  for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
     assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
   }
+});
+
+test("navegação principal e menu de conta mantêm destinos e saída", async () => {
+  const listeners = {};
+  const location = { hash: "#configuracoes" };
+  const summary = { focused: false, focus() { this.focused = true; } };
+  const menu = { open: false, contains: target => target === summary, querySelector: () => summary };
+  const buttons = [];
+  const appElement = {
+    set innerHTML(value) {
+      this.html = value;
+      buttons.length = 0;
+      for (const match of value.matchAll(/data-tab="([^"]+)"/g)) buttons.push({ dataset: { tab: match[1] } });
+    }
+  };
+  const signout = {};
+  const rendered = [];
+  let signedOut = false;
+  let authShown = false;
+  const user = { id: "user", email: "usuario@exemplo.test" };
+  const supabase = {
+    auth: {
+      async getSession() { return { data: { session: { user } }, error: null }; },
+      onAuthStateChange() {},
+      async signOut() { signedOut = true; return { error: null }; }
+    },
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async single() { return { data: { cadastro_completo: true, nome: "Nome de teste" }, error: null }; },
+        async order() { return { data: [], error: null }; }
+      };
+    }
+  };
+  const renderer = tab => aquariumId => { rendered.push({ tab, aquariumId }); };
+  const app = await loadModule("../js/app.js", {
+    "./supabaseClient.js": { supabase, friendlyError: error => error.message },
+    "./modules/auth.js": { RECOVERY_SESSION_KEY: "recovery", renderAuth() { authShown = true; } },
+    "./modules/aquarios.js": { renderAquarios: renderer("aquarios") },
+    "./modules/fauna.js": { renderFauna: renderer("fauna") },
+    "./modules/itens.js": { renderItens: renderer("itens") },
+    "./modules/parametros.js": { renderParametros: renderer("parametros") },
+    "./modules/financeiro.js": { renderFinanceiro: renderer("financeiro") },
+    "./modules/rotinas.js": { renderRotinas: renderer("rotinas") },
+    "./modules/configuracoes.js": { renderConfiguracoes: renderer("configuracoes") },
+    "./modules/notificacoes.js": { initializeNotificationBell() {} }
+  }, {
+    document: {
+      querySelector: selector => ({
+        "#app": appElement, "#account-menu": menu, "#signout": signout
+      })[selector],
+      querySelectorAll: () => buttons
+    },
+    window: { addEventListener: (name, callback) => { listeners[name] = callback; } },
+    navigator: {},
+    location,
+    sessionStorage: { getItem: () => null, removeItem() {} }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const html = appElement.html;
+  assert.doesNotMatch(html, /Nome de teste|usuario@exemplo\.test/);
+  assert.doesNotMatch(html, /id="global-aquarium"/);
+  const ids = section => Array.from(section.matchAll(/data-tab="([^"]+)"/g), match => match[1]);
+  assert.deepEqual(ids(html.match(/<aside class="side">([\s\S]*?)<\/aside>/)[1]), ["aquarios", "fauna", "parametros"]);
+  assert.deepEqual(ids(html.match(/<nav class="bottom">([\s\S]*?)<\/nav>/)[1]), ["aquarios", "fauna", "parametros"]);
+  const dropdown = html.match(/<div class="account-dropdown">([\s\S]*?)<\/div>/)[1];
+  assert.deepEqual(ids(dropdown), ["configuracoes", "itens", "rotinas", "financeiro"]);
+  assert.match(dropdown, /fa-user.*Minha Conta[\s\S]*fa-boxes-stacked.*Itens & Estoque[\s\S]*fa-calendar-check.*Rotinas[\s\S]*fa-chart-line.*Financeiro[\s\S]*fa-right-from-bracket.*Sair/);
+  assert.match(html, /account-menu-toggle[^>]*>[\s\S]*?fa-gear/);
+  assert.match(dropdown, /account-menu-item active" data-tab="configuracoes"/);
+
+  menu.open = true;
+  listeners.click({ target: summary });
+  assert.equal(menu.open, true);
+  listeners.click({ target: {} });
+  assert.equal(menu.open, false);
+  menu.open = true;
+  listeners.keydown({ key: "Escape" });
+  assert.equal(menu.open, false);
+  assert.equal(summary.focused, true);
+  menu.open = true;
+  buttons.find(button => button.dataset.tab === "configuracoes").onclick();
+  assert.equal(menu.open, false);
+  assert.equal(location.hash, "configuracoes");
+  buttons.find(button => button.dataset.tab === "rotinas").onclick();
+  assert.equal(location.hash, "rotinas");
+  for (const tab of ["fauna", "itens", "parametros"]) {
+    app.navigateToAquarium(tab, "aquario-1");
+    location.hash = `#${location.hash}`;
+    listeners.hashchange();
+    assert.deepEqual(rendered.at(-1), { tab, aquariumId: "aquario-1" });
+    location.hash = "#aquarios";
+    listeners.hashchange();
+    assert.deepEqual(rendered.at(-1), { tab: "aquarios", aquariumId: "" });
+    location.hash = `#${tab}`;
+    listeners.hashchange();
+    assert.deepEqual(rendered.at(-1), { tab, aquariumId: "" });
+  }
+  await signout.onclick();
+  assert.equal(signedOut, true);
+  assert.equal(authShown, true);
 });
 
 test("alertas de rotinas incluem TPAs e tarefas vencidas ou previstas para hoje", async () => {
@@ -159,7 +261,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   let form;
   const module = await loadModule("../js/modules/financeiro.js", {
     "../supabaseClient.js": { supabase },
-    "../app.js": { run: action => action(), state: { aquarioId: "a" }, toast() {} },
+    "../app.js": { run: action => action(), toast() {} },
     "./shared.js": {
       aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }],
       brl: value => `R$ ${Number(value)}`,
@@ -174,13 +276,28 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   assert.match(root.innerHTML, /<h1>Financeiro<\/h1>/);
   assert.doesNotMatch(root.innerHTML, /Financeiro & Rotinas|Rotinas de manutenção/);
   assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
+  const filter = elements.get("#finance-aquarium");
+  assert.match(filter.innerHTML, /Todos os aquários[\s\S]*>A<\/option>[\s\S]*>B<\/option>/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 1130/);
+  filter.value = "a";
+  filter.onchange();
   const kpis = elements.get("#finance-kpis").innerHTML;
   assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 262/);
   assert.match(kpis, /Investido em fauna<\/span><strong>R\$ 30/);
   assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 60/);
   assert.match(kpis, /7\.20 kWh/);
   assert.match(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
+  filter.value = "b";
+  filter.onchange();
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 1100/);
+  assert.doesNotMatch(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
+  assert.doesNotMatch(elements.get("#cost-rows").innerHTML, /2026-11-02/);
+  filter.value = "";
+  filter.onchange();
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 1130/);
 
+  filter.value = "a";
+  filter.onchange();
   await elements.get("#cost-add").onclick();
   let removed = false;
   const modal = { remove() { removed = true; } };
@@ -190,6 +307,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   writeError = null;
   await form.onSave({ valor: "1" }, {}, modal);
   assert.equal(removed, true);
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 30/);
 });
 
 test("energia dos aquários considera apenas equipamentos fixos em uso", async () => {
@@ -240,14 +358,20 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   let rangesModal;
   let rangeForm;
   const modalTitles = [];
+  const state = { user: { id: "user" } };
+  let navigation;
   const makeModal = () => {
     const controls = new Map();
+    const tabs = ["fauna", "itens", "parametros"].map(tab => ({ dataset: { tabLink: tab } }));
     return {
+      classList: { add() {} },
+      removed: false,
+      remove() { this.removed = true; },
       querySelector(selector) {
         if (!controls.has(selector)) controls.set(selector, fakeElement());
         return controls.get(selector);
       },
-      querySelectorAll: () => []
+      querySelectorAll: selector => selector === "[data-tab-link]" ? tabs : []
     };
   };
   const module = await loadModule("../js/modules/aquarios.js", {
@@ -264,7 +388,8 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
         detailsModal = makeModal();
         return detailsModal;
       },
-      run: action => action(), state: { user: { id: "user" }, aquarioId: "" }, toast() {}
+      navigateToAquarium: (tab, id) => { navigation = { tab, id }; },
+      run: action => action(), state, toast() {}
     },
     "./shared.js": {
       aquariumOptions: async () => [], attachImagePreview() {}, brl: value => `R$ ${Number(value)}`,
@@ -278,8 +403,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     }
   }, {
     document: { querySelector: () => root },
-    localStorage: { getItem: () => null, setItem() {} },
-    location: {}
+    localStorage: { getItem: () => null, setItem() {} }
   });
   await module.renderAquarios();
   assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
@@ -297,10 +421,24 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
   assert.match(detailBody, /R\$ 7\.2 \/ mês/);
+  assert.match(detailsModal.querySelector(".modalhead h2").innerHTML, /status-ativo">Ativo/);
+  assert.match(detailBody, /Observações/);
+  assert.match(detailBody, /id="details-gallery"[^>]*>[\s\S]*? Galeria<\/button>/);
+  assert.doesNotMatch(detailBody, />Ver (fauna|itens|parâmetros)</);
   await detailsModal.querySelector("#details-ranges").onclick();
   assert.match(rangeBody, /pH do catálogo/);
   await rangesModal.querySelector("#range-add").onclick();
   assert.ok(rangeForm.fields[0].options.some(option => option.value === "cloro" && option.label === "Cloro"));
+  for (const tab of ["fauna", "itens", "parametros"]) {
+    const currentDetails = detailsModal;
+    currentDetails.querySelectorAll("[data-tab-link]").find(button => button.dataset.tabLink === tab).onclick();
+    assert.equal(currentDetails.removed, true);
+    assert.deepEqual(navigation, { tab, id: "a" });
+    if (tab !== "parametros") {
+      grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
+      await new Promise(resolve => setImmediate(resolve));
+    }
+  }
 });
 
 test("catálogo de parâmetros é carregado do banco na ordem configurada e informa erros", async () => {
@@ -373,10 +511,9 @@ test("parâmetros validam medição e período personalizado preservando dados l
     let form;
     let chart;
     let order;
-    const state = { aquarioId: "" };
     const module = await loadModule("../js/modules/parametros.js", {
       "../supabaseClient.js": { supabase },
-      "../app.js": { run: action => action(), setAquariumContext() {}, state, toast() {} },
+      "../app.js": { run: action => action(), toast() {} },
       "./shared.js": {
         aquariumOptions: async value => { order = value; return [{ id: "a", nome: "Primeiro" }, { id: "b", nome: "Segundo" }]; },
         esc: value => String(value ?? ""), formModal: async options => { form = options; },
@@ -433,9 +570,10 @@ test("parâmetros validam medição e período personalizado preservando dados l
     elements.get("#chart-end").value = "2024-12-31";
     elements.get("#chart-end").onchange();
     assert.equal(elements.get("#period-error").hidden, false);
-    state.aquarioId = "b";
-    await module.renderParametros();
+    await module.renderParametros("b");
     assert.equal(elements.get("#parameter-aquarium").value, "b");
+    await module.renderParametros("inexistente");
+    assert.equal(elements.get("#parameter-aquarium").value, "a");
 });
 
 test("fauna agrupa por nome, categoria e nome científico sem misturar espécies", async () => {
@@ -517,6 +655,12 @@ test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações
   elements.get("#fauna-aquarium").onchange();
   await latestRun;
   assert.match(grid.innerHTML, /2<\/strong> ativos neste aquário/);
+  await module.renderFauna("2");
+  assert.equal(elements.get("#fauna-aquarium").value, "2");
+  assert.match(grid.innerHTML, /3<\/strong> ativos neste aquário/);
+  await module.renderFauna();
+  assert.equal(elements.get("#fauna-aquarium").value, "");
+  assert.match(grid.innerHTML, /5<\/strong> ativos no total/);
 
   grid.listeners.click({ target: { closest: () => ({ dataset: { faunaGroup: "0" } }) } });
   await latestRun;
@@ -918,7 +1062,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     querySelectorAll: () => []
   };
   const items = [{
-    id: "i", subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", categoria: "equipamento", natureza_estoque: "fixo",
+    id: "i", aquario_id: "a", subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", categoria: "equipamento", natureza_estoque: "fixo",
     grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
     quantidade_compra: 1, data_compra: "2026-11-26", custo_unitario: 0,
     unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
@@ -945,13 +1089,20 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
       return dialog;
     }, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
     "./shared.js": {
-      aquariumOptions: async () => [], attachImagePreview() {}, brl: value => `R$ ${value}`,
+      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachImagePreview() {}, brl: value => `R$ ${value}`,
       dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {},
       createSuggestionList() {}, normalizeSuggestion() {}
     },
     "./patrimonio.js": { openPatrimonio() {} }
   }, { document: { querySelector: () => root } });
+  await module.renderItens("b");
+  assert.equal(elements.get("#item-aquarium").value, "b");
+  assert.doesNotMatch(elements.get("#item-rows").innerHTML, /Cilindro/);
+  elements.get("#item-aquarium").value = "a";
+  await elements.get("#item-aquarium").onchange();
+  assert.match(elements.get("#item-rows").innerHTML, /Cilindro/);
   await module.renderItens();
+  assert.equal(elements.get("#item-aquarium").value, "");
   elements.get(".inventory-results").click({
     target: { closest: () => ({ dataset: { itemGroupDetails: "0" } }) }
   });
@@ -1106,14 +1257,13 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
   const screens = [];
   let authListener;
   let user = { id: "user", email: "usuario@exemplo.test" };
-  let aquariumQueries = 0;
+  let renders = 0;
   const supabase = {
     auth: {
       async getSession() { return { data: { session: user ? { user } : null }, error: null }; },
       onAuthStateChange(callback) { authListener = callback; }
     },
-    from(table) {
-      if (table === "aquarios") aquariumQueries++;
+    from() {
       return {
         select() { return this; },
         eq() { return this; },
@@ -1122,7 +1272,7 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
       };
     }
   };
-  const renderer = () => {};
+  const renderer = () => { renders++; };
   const app = await loadModule("../js/app.js", {
     "./supabaseClient.js": { supabase, friendlyError: error => error.message },
     "./modules/auth.js": {
@@ -1163,11 +1313,11 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
   timers.shift()();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(screens.at(-1), "recovery");
-  const queriesBeforeNavigation = aquariumQueries;
+  const rendersBeforeNavigation = renders;
   listeners.hashchange();
   await app.refresh();
   assert.equal(screens.at(-1), "recovery");
-  assert.equal(aquariumQueries, queriesBeforeNavigation);
+  assert.equal(renders, rendersBeforeNavigation);
 
   user = null;
   await app.refresh();

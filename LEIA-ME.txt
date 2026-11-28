@@ -6,6 +6,7 @@ EXECUÇÃO
 2. Sirva os arquivos por HTTP local (por exemplo, com Live Server); não abra index.html por file://.
 3. Publique em HTTPS para instalar o PWA.
 4. O nome exibido do produto é “Controle de Aquário”. AquaManager aparece apenas em nomes internos herdados e identificadores técnicos.
+5. Aquários, Fauna e Flora e Parâmetros ficam na navegação principal. O menu de engrenagem no cabeçalho reúne Minha Conta, Itens & Estoque, Rotinas, Financeiro e Sair.
 
 SUPABASE
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
@@ -44,7 +45,8 @@ registrada mesmo com o aplicativo fechado e pode ser vista ao abri-lo novamente.
 Não há notificações push nem configuração de segredos para este funcionamento.
 
 VALIDAÇÕES E DADOS
-- Em Parâmetros, o pH e, quando não há aquário selecionado no contexto global, o primeiro aquário cadastrado são selecionados inicialmente. O período personalizado começa com a data atual e os 30 dias anteriores; inclui as datas inicial e final, com intervalo de até 366 dias. Para registrar uma medição, escolha o aquário no formulário e informe ao menos um parâmetro; observações isoladas não são suficientes.
+- Os filtros de aquário ficam nas respectivas páginas e são independentes. Os atalhos nos detalhes de um aquário abrem Fauna, Itens ou Parâmetros com esse aquário selecionado.
+- Em Parâmetros, o pH e, ao acessar a página diretamente, o primeiro aquário cadastrado são selecionados inicialmente. O período personalizado começa com a data atual e os 30 dias anteriores; inclui as datas inicial e final, com intervalo de até 366 dias. Para registrar uma medição, escolha o aquário no formulário e informe ao menos um parâmetro; observações isoladas não são suficientes.
 - Os nomes, a ordem e as faixas padrão dos parâmetros são mantidos em catalogo_parametros_agua. As faixas de cada aquário podem ser editadas ou desativadas em Aquários > Detalhes > Faixas ideais. Revise as faixas iniciais conforme as necessidades dos organismos e o tipo de aquário.
 - Fauna e Flora mantém o saldo por item e aquário independentemente das entradas. Os cartões mostram indivíduos ativos e seus detalhes têm abas de aquários, entradas e movimentações. Transferências preservam o total; baixas reduzem o saldo da origem.
 - A migration supabase/migrations/20261129010000_fauna_saldos_movimentos.sql preserva os registros antigos e inicializa o novo saldo com os indivíduos ativos. Os registros e eventos anteriores são identificados como legado, pois divisões antigas podem parecer entradas e suas quantidades nem sempre representam a movimentação real.

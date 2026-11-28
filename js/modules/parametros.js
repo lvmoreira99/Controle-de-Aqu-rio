@@ -1,8 +1,8 @@
 import { supabase } from "../supabaseClient.js";
-import { run, setAquariumContext, state, toast } from "../app.js";
+import { run, toast } from "../app.js";
 import { aquariumOptions, esc, fetchWaterParameters, formModal, localDate } from "./shared.js";
 
-export async function renderParametros() {
+export async function renderParametros(initialAquariumId = "") {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">QUALIDADE DA ÁGUA</div><h1>Parâmetros</h1>
@@ -36,7 +36,7 @@ export async function renderParametros() {
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
   aquariumSelect.innerHTML = `<option value="">Selecione um aquário</option>${aquariums.map(aquarium =>
     `<option value="${esc(aquarium.id)}">${esc(aquarium.nome)}</option>`).join("")}`;
-  aquariumSelect.value = state.aquarioId && aquariumById.has(state.aquarioId) ? state.aquarioId : aquariums[0]?.id || "";
+  aquariumSelect.value = initialAquariumId && aquariumById.has(initialAquariumId) ? initialAquariumId : aquariums[0]?.id || "";
   let measurements = initialMeasurements.data || [];
   let ranges = [];
   let activeChart;
@@ -248,7 +248,6 @@ export async function renderParametros() {
 
   root.querySelector("#measurement-add").onclick = () => run(() => openForm());
   aquariumSelect.onchange = () => {
-    setAquariumContext(aquariumSelect.value);
     updateParameterOptions();
     run(reload);
   };

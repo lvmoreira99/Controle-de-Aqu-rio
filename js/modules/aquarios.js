@@ -1,5 +1,5 @@
 import { supabase, BUCKET, deleteMedia, uploadMedia, signedMediaUrl } from "../supabaseClient.js";
-import { modal, run, state, toast } from "../app.js";
+import { modal, navigateToAquarium, run, state, toast } from "../app.js";
 import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, fetchWaterParameters, formModal, localDate } from "./shared.js";
 const statusLabels = { ativo: "Ativo", em_ciclagem: "Em ciclagem", desativado: "Desativado" };
 
@@ -76,7 +76,7 @@ export async function renderAquarios() {
   const draw = async () => {
     grid.dataset.columns = columnPicker.value;
     const needle = search.value.trim().toLocaleLowerCase("pt-BR");
-    const visible = aquariums.filter(aquarium => (!state.aquarioId || aquarium.id === state.aquarioId) &&
+    const visible = aquariums.filter(aquarium =>
       `${aquarium.nome} ${aquarium.categoria_agua} ${aquarium.tipo_filtragem} ${aquarium.status}`.toLocaleLowerCase("pt-BR").includes(needle)
     );
     if (!visible.length) {
@@ -360,31 +360,31 @@ export async function renderAquarios() {
     const details = modal(aquarium.nome, `<div class="aquarium-detail">
       ${coverUrl ? `<img class="detail-cover" src="${esc(coverUrl)}" alt="${esc(aquarium.nome)}">` : ""}
       <div class="detail-stat-grid">
-        <div><small>Tipo de água</small><strong>${aquarium.categoria_agua === "doce" ? "Doce" : "Salgado"}</strong></div>
-        <div><small>Dimensões</small><strong>${aquarium.comprimento_cm} × ${aquarium.largura_cm} × ${aquarium.altura_cm} cm</strong></div>
-        <div><small>Litragem bruta</small><strong>${Number(aquarium.litragem_bruta || 0).toLocaleString("pt-BR")} L</strong></div>
-        <div><small>Custo de aquisição</small><strong>${brl(aquarium.custo_aquisicao)}</strong></div>
-        <div><small>Filtragem</small><strong>${esc(aquarium.tipo_filtragem)}</strong></div>
-        <div><small>Status</small><strong>${esc(statusLabels[aquarium.status] || aquarium.status)}</strong></div>
-        <div><small>Montagem</small><strong>${dateBR(aquarium.data_montagem)}</strong></div>
-        <div><small>Energia estimada</small><strong>${brl(monthlyCost)} / mês</strong></div>
+        <div><i class="fa-solid fa-droplet" aria-hidden="true"></i><span><small>Tipo de água</small><strong>${aquarium.categoria_agua === "doce" ? "Doce" : "Salgado"}</strong></span></div>
+        <div><i class="fa-solid fa-ruler-combined" aria-hidden="true"></i><span><small>Dimensões</small><strong>${esc(aquarium.comprimento_cm)} × ${esc(aquarium.largura_cm)} × ${esc(aquarium.altura_cm)} cm</strong></span></div>
+        <div><i class="fa-solid fa-bucket" aria-hidden="true"></i><span><small>Litragem bruta</small><strong>${Number(aquarium.litragem_bruta || 0).toLocaleString("pt-BR")} L</strong></span></div>
+        <div><i class="fa-solid fa-wallet" aria-hidden="true"></i><span><small>Custo de aquisição</small><strong>${brl(aquarium.custo_aquisicao)}</strong></span></div>
+        <div><i class="fa-solid fa-filter" aria-hidden="true"></i><span><small>Filtragem</small><strong>${esc(aquarium.tipo_filtragem)}</strong></span></div>
+        <div><i class="fa-solid fa-bolt" aria-hidden="true"></i><span><small>Energia estimada</small><strong>${brl(monthlyCost)} / mês</strong></span></div>
+        <div><i class="fa-solid fa-calendar" aria-hidden="true"></i><span><small>Montagem</small><strong>${dateBR(aquarium.data_montagem)}</strong></span></div>
       </div>
-      <p>${esc(aquarium.observacoes || "Sem observações.")}</p>
-      <div class="toolbar">
-        <button class="btn primary" id="details-gallery">Galeria de evolução</button>
-        <button class="btn" id="details-ranges">Faixas ideais</button>
-      </div>
-      <nav class="toolbar">
-        <button class="btn" data-tab-link="fauna">Ver fauna</button>
-        <button class="btn" data-tab-link="itens">Ver itens</button>
-        <button class="btn" data-tab-link="parametros">Ver parâmetros</button>
+      <div class="detail-observations"><small><i class="fa-regular fa-note-sticky" aria-hidden="true"></i> Observações</small><p>${esc(aquarium.observacoes || "Sem observações.")}</p></div>
+      <nav class="detail-actions" aria-label="Ações do aquário">
+        <button class="btn" id="details-gallery"><i class="fa-solid fa-camera" aria-hidden="true"></i> Galeria</button>
+        <button class="btn" id="details-ranges"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Faixas ideais</button>
+        <button class="btn" data-tab-link="fauna"><i class="fa-solid fa-fish" aria-hidden="true"></i> Fauna</button>
+        <button class="btn" data-tab-link="itens"><i class="fa-solid fa-box" aria-hidden="true"></i> Itens</button>
+        <button class="btn" data-tab-link="parametros"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Parâmetros</button>
       </nav>
     </div>`);
+    details.classList.add("aquarium-details-modal");
+    details.querySelector(".modalhead h2").insertAdjacentHTML("beforeend",
+      ` <span class="badge detail-status status-${esc(aquarium.status)}">${esc(statusLabels[aquarium.status] || aquarium.status)}</span>`);
     details.querySelector("#details-gallery").onclick = () => run(() => openGallery(aquarium));
     details.querySelector("#details-ranges").onclick = () => run(() => openRanges(aquarium));
     details.querySelectorAll("[data-tab-link]").forEach(button => button.onclick = () => {
-      state.aquarioId = aquarium.id;
-      location.hash = button.dataset.tabLink;
+      details.remove();
+      navigateToAquarium(button.dataset.tabLink, aquarium.id);
     });
   };
 

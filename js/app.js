@@ -12,11 +12,13 @@ import { initializeNotificationBell } from "./modules/notificacoes.js";
 const tabs = [
   ["aquarios", "Aquários", "fa-solid fa-fish"],
   ["fauna", "Fauna e Flora", "fa-solid fa-water"],
+  ["parametros", "Parâmetros", "fa-solid fa-flask"]
+];
+const accountTabs = [
+  ["configuracoes", "Minha Conta", "fa-solid fa-user"],
   ["itens", "Itens & Estoque", "fa-solid fa-boxes-stacked"],
-  ["parametros", "Parâmetros", "fa-solid fa-flask"],
-  ["financeiro", "Financeiro", "fa-solid fa-chart-line"],
   ["rotinas", "Rotinas", "fa-solid fa-calendar-check"],
-  ["configuracoes", "Configurações", "fa-solid fa-gear"]
+  ["financeiro", "Financeiro", "fa-solid fa-chart-line"]
 ];
 const renderers = {
   aquarios: renderAquarios,
@@ -35,7 +37,8 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
   "'": "&#39;"
 }[character]));
 
-export const state = { user: null, profile: null, aquarioId: "" };
+export const state = { user: null, profile: null };
+let aquariumNavigation = null;
 
 export function toast(message) {
   const element = document.querySelector("#toast");
@@ -77,6 +80,7 @@ export async function refresh() {
   const user = session?.user || null;
   state.user = user;
   if (!user) {
+    aquariumNavigation = null;
     sessionStorage.removeItem(RECOVERY_SESSION_KEY);
     state.profile = null;
     initializeNotificationBell();
@@ -85,6 +89,7 @@ export async function refresh() {
   }
 
   if (sessionStorage.getItem(RECOVERY_SESSION_KEY) === user.id) {
+    aquariumNavigation = null;
     renderAuth(false, {}, "recovery");
     return;
   }
@@ -114,50 +119,45 @@ export async function refresh() {
   await renderShell(location.hash.slice(1) || "aquarios");
 }
 
-export function setAquariumContext(id) {
-  state.aquarioId = id || "";
-  const selector = document.querySelector("#global-aquarium");
-  if (selector) selector.value = state.aquarioId;
+export function navigateToAquarium(tab, aquariumId) {
+  aquariumNavigation = { tab, aquariumId };
+  location.hash = tab;
 }
 
 async function renderShell(tab) {
   if (!renderers[tab]) tab = "aquarios";
-  const { data: aquariums, error: aquariumError } = await supabase
-    .from("aquarios").select("id,nome").order("nome", { ascending: true });
-  if (aquariumError) throw aquariumError;
   if (!state.user || sessionStorage.getItem(RECOVERY_SESSION_KEY) === state.user.id) return;
-  if (state.aquarioId && !(aquariums || []).some(item => item.id === state.aquarioId)) {
-    state.aquarioId = "";
-  }
+  const aquariumId = aquariumNavigation?.tab === tab ? aquariumNavigation.aquariumId : "";
+  aquariumNavigation = null;
   const renderNavigation = () => tabs.map(([id, label, icon]) =>
     `<button class="navbtn ${id === tab ? "active" : ""}" data-tab="${id}">
       <i class="${icon}"></i>${label}</button>`).join("");
   const app = document.querySelector("#app");
   app.innerHTML = `<div class="shell"><header class="top">
     <div class="brand"><i class="fa-solid fa-fish-fins"></i> Controle de Aquário</div>
-    <div class="topright"><span class="muted useremail">${escapeHtml(state.profile?.nome || state.user.email)}</span>
-      <label class="global-aquarium-label" for="global-aquarium"><span>Aquário</span>
-        <select id="global-aquarium"><option value="">Todos</option>${(aquariums || []).map(item =>
-    `<option value="${escapeHtml(item.id)}" ${item.id === state.aquarioId ? "selected" : ""}>${escapeHtml(item.nome)}</option>`).join("")}</select>
-      </label>
+    <div class="topright">
       <button class="btn notification-bell" id="notification-bell" aria-label="Notificações">
         <i class="fa-solid fa-bell"></i><span id="notification-count" class="notification-count" hidden>0</span>
       </button>
-      <button class="btn" id="signout" title="Sair" aria-label="Sair"><i class="fa-solid fa-right-from-bracket"></i></button>
+      <details class="account-menu" id="account-menu">
+        <summary class="btn account-menu-toggle" title="Conta" aria-label="Conta"><i class="fa-solid fa-gear"></i></summary>
+        <div class="account-dropdown">
+          ${accountTabs.map(([id, label, icon]) =>
+    `<button class="account-menu-item ${id === tab ? "active" : ""}" data-tab="${id}">
+            <i class="${icon}"></i>${label}</button>`).join("")}
+          <button class="account-menu-item account-menu-signout" id="signout"><i class="fa-solid fa-right-from-bracket"></i>Sair</button>
+        </div>
+      </details>
     </div></header>
     <div class="layout"><aside class="side">${renderNavigation()}</aside><main id="view"></main>
       <nav class="bottom">${renderNavigation()}</nav></div></div>`;
 
   document.querySelectorAll("[data-tab]").forEach(button => {
-    button.onclick = () => { location.hash = button.dataset.tab; };
+    button.onclick = () => {
+      document.querySelector("#account-menu").open = false;
+      location.hash = button.dataset.tab;
+    };
   });
-  document.querySelector("#global-aquarium").onchange = event => {
-    state.aquarioId = event.currentTarget.value;
-    void renderShell(tab).catch(error => {
-      console.error(error);
-      toast(friendlyError(error));
-    });
-  };
   document.querySelector("#signout").onclick = () => run(async () => {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
@@ -167,9 +167,20 @@ async function renderShell(tab) {
     renderAuth();
   }).catch(() => {});
   initializeNotificationBell();
-  void run(() => renderers[tab]()).catch(() => {});
+  void run(() => renderers[tab](aquariumId)).catch(() => {});
 }
 
+window.addEventListener("click", event => {
+  const menu = document.querySelector("#account-menu");
+  if (menu?.open && !menu.contains(event.target)) menu.open = false;
+});
+window.addEventListener("keydown", event => {
+  const menu = document.querySelector("#account-menu");
+  if (event.key === "Escape" && menu?.open) {
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
+});
 window.addEventListener("hashchange", () => {
   if (state.user && sessionStorage.getItem(RECOVERY_SESSION_KEY) !== state.user.id) renderShell(location.hash.slice(1)).catch(error => {
     console.error(error);

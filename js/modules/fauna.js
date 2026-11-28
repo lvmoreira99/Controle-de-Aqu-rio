@@ -1,5 +1,5 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
-import { modal, run, setAquariumContext, state, toast } from "../app.js";
+import { modal, run, toast } from "../app.js";
 import { aquariumOptions, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
 
 const categories = [
@@ -43,7 +43,7 @@ export function groupFauna(rows) {
   return [...groups].map(([key, records]) => ({ key, records }));
 }
 
-export async function renderFauna() {
+export async function renderFauna(initialAquariumId = "") {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">VIDA NOS TANQUES</div><h1>Fauna e Flora</h1>
@@ -67,7 +67,7 @@ export async function renderFauna() {
   const aquariumName = id => aquariumById.get(id)?.nome || "Aquário não encontrado";
   aquariumFilter.innerHTML = `<option value="">Todos os aquários</option>${aquariums.map(aquarium =>
     `<option value="${esc(aquarium.id)}">${esc(aquarium.nome)}</option>`).join("")}`;
-  aquariumFilter.value = aquariums.some(aquarium => aquarium.id === state.aquarioId) ? state.aquarioId : "";
+  aquariumFilter.value = aquariums.some(aquarium => aquarium.id === initialAquariumId) ? initialAquariumId : "";
 
   let groups = [], balances = [], purchases = [], movements = [], legacy = [];
   let visibleGroups = [], detailModal = null, detailId = null, detailTab = "aquarios", detailVersion = 0;
@@ -470,7 +470,6 @@ export async function renderFauna() {
   root.querySelector("#fauna-search").oninput = () => { void run(draw).catch(() => {}); };
   root.querySelector("#fauna-status").onchange = () => { void run(draw).catch(() => {}); };
   aquariumFilter.onchange = () => {
-    setAquariumContext(aquariumFilter.value);
     void run(draw).catch(() => {});
   };
   root.querySelector("#fauna-cards").addEventListener("click", event => {

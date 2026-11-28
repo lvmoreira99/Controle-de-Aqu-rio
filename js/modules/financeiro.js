@@ -1,5 +1,5 @@
 import { supabase } from "../supabaseClient.js";
-import { run, state, toast } from "../app.js";
+import { run, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, formModal, localDate } from "./shared.js";
 
 const costCategories = [
@@ -15,6 +15,9 @@ export async function renderFinanceiro() {
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">CUSTOS E MANUTENÇÃO</div><h1>Financeiro</h1>
       <p class="muted">Acompanhe investimentos, consumo estimado de energia e despesas.</p></div>
+      <label class="field inline-field" for="finance-aquarium">Aquário
+        <select class="search" id="finance-aquarium"><option value="">Todos os aquários</option></select>
+      </label>
     </div>
     <section class="kpi-grid" id="finance-kpis"></section>
     <section class="card section-card"><div class="section-head"><div><h2>Estimativa de energia</h2>
@@ -52,7 +55,10 @@ export async function renderFinanceiro() {
   const purchases = purchasesResult.data || [];
   const settings = settingsResult.data || { tarifa_kwh: 0.9, moeda: "BRL" };
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
-  const activeAquariumId = state.aquarioId;
+  const aquariumFilter = root.querySelector("#finance-aquarium");
+  aquariumFilter.innerHTML = `<option value="">Todos os aquários</option>${aquariums.map(aquarium =>
+    `<option value="${esc(aquarium.id)}">${esc(aquarium.nome)}</option>`).join("")}`;
+  let activeAquariumId = "";
   const inContext = row => !activeAquariumId || row.aquario_id === activeAquariumId;
   const equipmentForEnergy = () => {
     const itemById = new Map(items.map(item => [item.id, item]));
@@ -232,6 +238,12 @@ export async function renderFinanceiro() {
 
   root.querySelector("#cost-add").onclick = () => run(() => openCost());
   root.querySelector("#tariff-edit").onclick = () => run(editTariff);
+  aquariumFilter.onchange = () => {
+    activeAquariumId = aquariumFilter.value;
+    drawKpis();
+    drawEnergy();
+    drawCosts();
+  };
   root.querySelector("#cost-rows").addEventListener("click", event => {
     const button = event.target.closest("[data-edit-cost],[data-delete-cost]");
     if (!button) return;

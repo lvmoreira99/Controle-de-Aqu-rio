@@ -52,7 +52,7 @@ export async function renderConfiguracoes() {
     }
   };
 
-  root.innerHTML = `<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h1>Configurações</h1>
+  root.innerHTML = `<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h1>Minha Conta</h1>
     <p class="muted">Gerencie seu perfil, tarifa de energia, exportações e privacidade.</p></div></div>
     <section class="card section-card"><h2>Perfil</h2><form id="profile-form" class="formgrid">
       <label class="field"><span>Nome</span><input name="nome" required maxlength="120" value="${esc(profile.nome)}"></label>

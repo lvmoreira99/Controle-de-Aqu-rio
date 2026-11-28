@@ -1,5 +1,5 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
-import { modal, run, setAquariumContext, state, toast } from "../app.js";
+import { modal, run, toast } from "../app.js";
 import { aquariumOptions, attachImagePreview, brl, createSuggestionList, dateBR, esc, formModal, localDate, normalizeSuggestion } from "./shared.js";
 import { openPatrimonio } from "./patrimonio.js";
 
@@ -176,7 +176,7 @@ export function configureItemSuggestions(groupInput, categoryInput, itemInput, i
   updateCategories();
 }
 
-export async function renderItens() {
+export async function renderItens(initialAquariumId = "") {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">EQUIPAMENTOS E INSUMOS</div><h1>Itens & Estoque</h1>
@@ -208,7 +208,7 @@ export async function renderItens() {
   const aquariumFilter = root.querySelector("#item-aquarium");
   aquariumFilter.innerHTML = `<option value="">Todos os aquários</option>${aquariums.map(aquarium =>
     `<option value="${esc(aquarium.id)}">${esc(aquarium.nome)}</option>`).join("")}`;
-  aquariumFilter.value = aquariums.some(aquarium => aquarium.id === state.aquarioId) ? state.aquarioId : "";
+  aquariumFilter.value = aquariums.some(aquarium => aquarium.id === initialAquariumId) ? initialAquariumId : "";
   let items = itemsResult.data || [];
   let gridView = false;
   let visibleGroups = [];
@@ -876,7 +876,6 @@ export async function renderItens() {
     draw();
   };
   aquariumFilter.onchange = () => {
-    setAquariumContext(aquariumFilter.value);
     draw();
   };
   root.querySelector(".inventory-results").addEventListener("click", event => {
