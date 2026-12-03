@@ -440,6 +440,8 @@ DECLARE
   item_nome text;
   valor text;
 BEGIN
+  -- Backfill administrativo: evita validações dependentes de auth.uid() nos triggers
+  SET LOCAL session_replication_role = replica;
   FOR u IN SELECT id FROM public.profiles WHERE status_conta='ativo' LOOP
     PERFORM private.inicializar_catalogos_usuario(u.id);
 
@@ -513,6 +515,7 @@ BEGIN
       FROM public.fornecedores f WHERE h.user_id=u.id AND f.user_id=u.id
         AND lower(f.nome)=lower(btrim(h.local_compra_vendedor));
   END LOOP;
+  SET LOCAL session_replication_role = origin;
 END
 $seed$;
 
