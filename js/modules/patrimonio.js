@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 import { modal, run, toast } from "../app.js";
-import { brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { attachCatalogManager, brl, dateBR, esc, fetchCatalogOptions, formModal, localDate } from "./shared.js";
 
 const statuses = [
   { value: "ativo", label: "Ativo" },
@@ -21,6 +21,7 @@ export async function openPatrimonio(item, aquariums) {
   const data = unitsResult.data;
   const units = data || [];
   const locations = locationsResult.data || [];
+  let suppliers = await fetchCatalogOptions("fornecedores");
   const locationById = new Map(locations.map(location => [location.id, location.nome]));
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium.nome]));
   const container = modal(`Unidades — ${item.subcategoria_item}`, `<p class="muted">Cada unidade física é contabilizada no saldo do item. Cadastrar uma unidade converte uma unidade genérica existente, sem duplicar o total.</p>
@@ -42,7 +43,11 @@ export async function openPatrimonio(item, aquariums) {
   const edit = async existing => {
     await formModal({
       title: existing ? "Editar unidade" : "Nova unidade",
-      record: existing || {},
+      record: {
+        ...(existing || {}),
+        fornecedor_id: existing?.fornecedor_id || suppliers.find(row =>
+          row.nome.toLocaleLowerCase("pt-BR") === (existing?.fornecedor || "").toLocaleLowerCase("pt-BR"))?.id
+      },
       fields: [
         { name: "identificacao", label: "Identificação patrimonial", required: true },
         { name: "numero_serie", label: "Número de série" },
@@ -54,7 +59,7 @@ export async function openPatrimonio(item, aquariums) {
         { name: "data_compra", label: "Data de compra", type: "date" },
         { name: "valor_compra", label: "Valor de compra da unidade (R$)", type: "number", min: 0, step: "0.01",
           value: existing ? undefined : Number(item.custo_aquisicao || 0) },
-        { name: "fornecedor", label: "Fornecedor" },
+        { name: "fornecedor_id", label: "Fornecedor", type: "select", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
         { name: "garantia_ate", label: "Garantia até", type: "date" },
         { name: "data_instalacao", label: "Data de instalação", type: "date" },
         { name: "ultima_manutencao", label: "Última manutenção", type: "date" },
@@ -70,6 +75,9 @@ export async function openPatrimonio(item, aquariums) {
         { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
       ],
       onOpen: modalRoot => {
+        attachCatalogManager(modalRoot.querySelector('[name="fornecedor_id"]'), {
+          table: "fornecedores", title: "Fornecedor", onChange: rows => { suppliers = rows; }
+        });
         const instrument = modalRoot.querySelector('[name="instrumento"]');
         const toggle = () => {
           ["ultima_calibracao", "proxima_calibracao", "faixa_medicao", "resolucao", "precisao", "bateria", "sensores"]
@@ -82,6 +90,8 @@ export async function openPatrimonio(item, aquariums) {
         values.identificacao = values.identificacao.trim();
         if (!values.identificacao) throw new Error("Informe a identificação da unidade.");
         values.valor_compra = values.valor_compra === null ? null : Number(values.valor_compra);
+        values.fornecedor = suppliers.find(row => row.id === values.fornecedor_id)?.nome || null;
+        values.fornecedor_id = values.fornecedor_id || null;
         const result = record.id
           ? await supabase.from("itens_unidades").update(values).eq("id", record.id)
           : await supabase.from("itens_unidades").insert({ ...values, item_id: item.id });

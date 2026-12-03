@@ -17,6 +17,69 @@ export async function fetchWaterParameters() {
   return data;
 }
 
+export async function fetchCatalogOptions(table) {
+  const { data, error } = await supabase.from(table).select("id,nome").order("nome", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export function attachCatalogManager(select, { table, title, onChange } = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn catalog-add-button";
+  button.textContent = "+";
+  button.setAttribute("aria-label", `Gerenciar ${title}`);
+  button.title = `Gerenciar ${title}`;
+  select.after(button);
+
+  const refresh = async selectedId => {
+    const rows = await fetchCatalogOptions(table);
+    const current = selectedId ?? select.value;
+    select.innerHTML = `${select.required ? `<option value="">Selecione</option>` : `<option value="">Nenhum</option>`}${
+      rows.map(row => `<option value="${esc(row.id)}">${esc(row.nome)}</option>`).join("")
+    }`;
+    select.value = rows.some(row => row.id === current) ? current : "";
+    onChange?.(rows, select.value);
+    return rows;
+  };
+
+  button.addEventListener("click", () => {
+    void run(async () => {
+      const rows = await fetchCatalogOptions(table);
+      const list = modal(`Gerenciar ${title}`, `<p class="muted">Adicione ${title.toLocaleLowerCase("pt-BR")} ou altere um nome existente.</p>
+        <div class="catalog-manager-list">${rows.map(row => `<button class="btn" type="button" data-catalog-edit="${esc(row.id)}">${esc(row.nome)}</button>`).join("") || `<p class="empty">Nenhum registro cadastrado.</p>`}</div>
+        <button class="btn primary" type="button" data-catalog-add>+ Nova ${title.toLocaleLowerCase("pt-BR")}</button>`);
+      const edit = existing => {
+        list.remove();
+        void formModal({
+          title: existing ? `Editar ${title.toLocaleLowerCase("pt-BR")}` : `Nova ${title.toLocaleLowerCase("pt-BR")}`,
+          record: existing || {},
+          fields: [{ name: "nome", label: title, required: true }],
+          onSave: async (values, record, formRoot) => {
+            const name = values.nome.trim();
+            if (!name) throw new Error(`Informe ${title.toLocaleLowerCase("pt-BR")}.`);
+            const result = record.id
+              ? await supabase.from(table).update({ nome: name }).eq("id", record.id)
+              : await supabase.from(table).insert({ nome: name });
+            if (result.error) throw result.error;
+            formRoot.remove();
+            const saved = await refresh(record.id);
+            if (!record.id) {
+              const match = saved.find(row => row.nome.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"));
+              if (match) select.value = match.id;
+            }
+          }
+        });
+      };
+      list.querySelectorAll("[data-catalog-edit]").forEach(control => {
+        control.addEventListener("click", () => edit(rows.find(row => row.id === control.dataset.catalogEdit)));
+      });
+      list.querySelector("[data-catalog-add]").addEventListener("click", () => edit(null));
+    }).catch(() => {});
+  });
+  return refresh;
+}
+
 export const normalizeSuggestion = value => (value || "").trim().toLocaleLowerCase("pt-BR")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 

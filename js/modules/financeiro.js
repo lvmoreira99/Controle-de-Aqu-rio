@@ -1,6 +1,6 @@
 import { supabase } from "../supabaseClient.js";
 import { run, toast } from "../app.js";
-import { aquariumOptions, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachCatalogManager, brl, dateBR, esc, fetchCatalogOptions, formModal, localDate } from "./shared.js";
 
 const costCategories = [
   ["manutencao", "Manutenção"],
@@ -185,17 +185,33 @@ export async function renderFinanceiro() {
     { name: "categoria_custo", label: "Categoria", type: "select", required: true, options: costCategories },
     { name: "valor", label: "Valor (R$)", type: "number", min: 0, step: "0.01", required: true },
     { name: "data_custo", label: "Data da despesa", type: "date", required: true },
-    { name: "local_compra_vendedor", label: "Local / vendedor" },
     { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
   ];
 
   const openCost = async existing => {
+    let suppliers = await fetchCatalogOptions("fornecedores");
+    const fields = [
+      ...costFields.slice(0, 5),
+      { name: "fornecedor_id", label: "Local / vendedor", type: "select", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
+      ...costFields.slice(5)
+    ];
     await formModal({
       title: existing ? "Editar despesa" : "Nova despesa",
-      fields: costFields,
-      record: existing || { data_custo: localDate(), valor: 0 },
+      fields,
+      record: {
+        ...(existing || { data_custo: localDate(), valor: 0 }),
+        fornecedor_id: existing?.fornecedor_id || suppliers.find(row =>
+          row.nome.toLocaleLowerCase("pt-BR") === (existing?.local_compra_vendedor || "").toLocaleLowerCase("pt-BR"))?.id
+      },
+      onOpen: modalRoot => attachCatalogManager(modalRoot.querySelector('[name="fornecedor_id"]'), {
+        table: "fornecedores", title: "Fornecedor", onChange: rows => { suppliers = rows; }
+      }),
       onSave: async (values, _record, modalRoot) => {
-        const payload = { ...values, aquario_id: values.aquario_id || null, valor: Number(values.valor) };
+        const payload = {
+          ...values, aquario_id: values.aquario_id || null, valor: Number(values.valor),
+          fornecedor_id: values.fornecedor_id || null,
+          local_compra_vendedor: suppliers.find(row => row.id === values.fornecedor_id)?.nome || null
+        };
         const result = existing
           ? await supabase.from("custos_manutencao").update(payload).eq("id", existing.id)
           : await supabase.from("custos_manutencao").insert(payload);

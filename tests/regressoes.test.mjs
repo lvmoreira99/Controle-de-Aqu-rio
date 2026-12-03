@@ -207,7 +207,8 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   let requests;
   let installation;
   const context = vm.createContext({
-    self: { addEventListener: (name, handler) => { handlers[name] = handler; }, skipWaiting() {} },
+    URL,
+    self: { registration: { scope: "http://localhost:5500/" }, addEventListener: (name, handler) => { handlers[name] = handler; }, skipWaiting() {} },
     caches: { open: async name => {
       cacheName = name;
       return { addAll: async items => { requests = items; } };
@@ -220,6 +221,94 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   assert.notEqual(cacheName, "controle-aquario-v38");
   for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
     assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
+  }
+});
+
+test("service worker busca arquivos atuais e mantém alternativa offline", async () => {
+  const handlers = {};
+  const stored = new Map();
+  const cache = { async put(request, response) { stored.set(request.url, response); } };
+  let online = true;
+  let status = 200;
+  let fetchOptions;
+  const context = vm.createContext({
+    URL,
+    console,
+    self: { registration: { scope: "http://localhost:5500/" }, addEventListener: (name, handler) => { handlers[name] = handler; } },
+    caches: { open: async () => cache, match: async request => stored.get(request.url) },
+    async fetch(_request, options) {
+      fetchOptions = options;
+      if (!online) throw new Error("Sem conexão");
+      return { ok: status === 200, status, clone() { return { status: this.status }; } };
+    }
+  });
+  new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8")).runInContext(context);
+  const request = { method: "GET", url: "http://localhost:5500/js/modules/shared.js" };
+  const requestFile = async () => {
+    let response;
+    handlers.fetch({ request, respondWith(promise) { response = promise; } });
+    return response;
+  };
+  stored.set(request.url, { status: 201 });
+  assert.equal((await requestFile()).status, 200);
+  assert.equal(fetchOptions.cache, "no-cache");
+  assert.equal(stored.get(request.url).status, 200);
+  status = 404;
+  assert.equal((await requestFile()).status, 404);
+  assert.equal(stored.get(request.url).status, 200);
+  online = false;
+  assert.equal((await requestFile()).status, 200);
+  stored.clear();
+  await assert.rejects(requestFile(), /Sem conexão/);
+  let intercepted = false;
+  handlers.fetch({ request: { method: "GET", url: "http://localhost:5500/api/dados" }, respondWith() { intercepted = true; } });
+  assert.equal(intercepted, false);
+});
+
+test("aplicativo verifica atualizações e recarrega ao trocar service worker", async () => {
+  for (const controlled of [false, true]) {
+    const listeners = {};
+    const workerListeners = {};
+    let reloads = 0;
+    let updates = 0;
+    let registrationOptions;
+    const serviceWorker = {
+      controller: controlled ? {} : null,
+      addEventListener(name, callback) { workerListeners[name] = callback; },
+      async register(path, options) {
+        assert.equal(path, "./sw.js");
+        registrationOptions = options;
+        return { async update() { updates++; } };
+      }
+    };
+    await loadModule("../js/app.js", {
+      "./supabaseClient.js": { supabase: { auth: {
+        onAuthStateChange() {},
+        async getSession() { return { data: { session: null }, error: null }; }
+      } }, friendlyError: error => error.message },
+      "./modules/auth.js": { RECOVERY_SESSION_KEY: "recovery", renderAuth() {} },
+      "./modules/aquarios.js": { renderAquarios() {} },
+      "./modules/fauna.js": { renderFauna() {} },
+      "./modules/itens.js": { renderItens() {} },
+      "./modules/parametros.js": { renderParametros() {} },
+      "./modules/financeiro.js": { renderFinanceiro() {} },
+      "./modules/rotinas.js": { renderRotinas() {} },
+      "./modules/configuracoes.js": { renderConfiguracoes() {} },
+      "./modules/notificacoes.js": { initializeNotificationBell() {} }
+    }, {
+      window: { addEventListener(name, callback) { listeners[name] = callback; }, location: { reload() { reloads++; } } },
+      navigator: { serviceWorker },
+      sessionStorage: { removeItem() {} }
+    });
+    await listeners.load();
+    assert.equal(registrationOptions.updateViaCache, "none");
+    assert.equal(updates, 1);
+    workerListeners.controllerchange();
+    assert.equal(reloads, controlled ? 1 : 0);
+    if (!controlled) {
+      workerListeners.controllerchange();
+      assert.equal(reloads, 1);
+    }
   }
 });
 

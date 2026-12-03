@@ -7,6 +7,7 @@ EXECUÇÃO
 3. Publique em HTTPS para instalar o PWA.
 4. O nome exibido do produto é “Controle de Aquário”. AquaManager aparece apenas em nomes internos herdados e identificadores técnicos.
 5. Aquários, Fauna e Flora e Parâmetros ficam na navegação principal. O menu de engrenagem no cabeçalho reúne Minha Conta, Itens & Estoque, Rotinas, Financeiro e Sair.
+6. Ao abrir ou atualizar a página, o PWA verifica atualizações e busca os arquivos locais na rede; sem conexão, usa a cópia disponível no cache. A primeira atualização de uma instalação antiga pode exigir uma segunda recarga. Quando um novo service worker assume o controle, a página é recarregada automaticamente; dados ainda não salvos no formulário podem ser perdidos. O funcionamento offline também depende das bibliotecas externas e dos serviços disponíveis.
 
 SUPABASE
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.

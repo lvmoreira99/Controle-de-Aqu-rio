@@ -109,6 +109,7 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .tariff-form{display:flex;align-items:end;gap:12px;max-width:520px}
 .tariff-form .field{flex:1}
 .modal{width:min(760px,100%)}
+.field{position:relative}.field select{padding-right:46px}.catalog-add-button{position:absolute;right:4px;top:24px;min-width:36px;padding:4px 10px;z-index:1}.catalog-manager-list{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .modal .formgrid{gap:0 14px}
 body:has(> .aquarium-details-modal){overflow:hidden}
 .aquarium-details-modal .modal{display:flex;flex-direction:column;overflow:hidden;background:#0d1d2b;border-color:#32a9dc}

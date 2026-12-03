@@ -199,9 +199,19 @@ supabase.auth.onAuthStateChange((event, session) => {
   }), 0);
 });
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(error => {
-    console.error("Falha ao registrar o service worker:", error);
-  }));
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (hadController) window.location.reload();
+    else hadController = true;
+  });
+  window.addEventListener("load", async () => {
+    try {
+      const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+      await registration.update();
+    } catch (error) {
+      console.error("Falha ao verificar atualizações do aplicativo:", error);
+    }
+  });
 }
 refresh().catch(error => {
   console.error(error);
