@@ -59,7 +59,7 @@ export async function openPatrimonio(item, aquariums) {
         { name: "data_compra", label: "Data de compra", type: "date" },
         { name: "valor_compra", label: "Valor de compra da unidade (R$)", type: "number", min: 0, step: "0.01",
           value: existing ? undefined : Number(item.custo_aquisicao || 0) },
-        { name: "fornecedor_id", label: "Fornecedor", type: "select", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
+        { name: "fornecedor_id", label: "Fornecedor", type: "select", placeholder: "Selecione...", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
         { name: "garantia_ate", label: "Garantia até", type: "date" },
         { name: "data_instalacao", label: "Data de instalação", type: "date" },
         { name: "ultima_manutencao", label: "Última manutenção", type: "date" },

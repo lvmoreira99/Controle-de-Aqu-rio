@@ -41,6 +41,32 @@ test("módulos alterados possuem sintaxe válida", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
 });
 
+test("alternar filtros preserva valores e atualiza estado acessível e ícone", async () => {
+  const shared = await loadModule("../js/modules/shared.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
+  });
+  const icon = { src: "./icons/filter.svg" };
+  const button = {
+    attributes: {}, querySelector: () => icon,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const panel = { hidden: true, value: "filtro ativo" };
+  shared.attachFilterToggle(button, panel);
+  button.click();
+  assert.equal(panel.hidden, false);
+  assert.equal(button.attributes["aria-expanded"], "true");
+  assert.equal(button.attributes["aria-label"], "Ocultar filtros");
+  assert.equal(icon.src, "./icons/filter-off.svg");
+  button.click();
+  assert.equal(panel.hidden, true);
+  assert.equal(button.attributes["aria-expanded"], "false");
+  assert.equal(button.attributes["aria-label"], "Mostrar filtros");
+  assert.equal(icon.src, "./icons/filter.svg");
+  assert.equal(panel.value, "filtro ativo");
+});
+
 test("campo de foto permite escolher arquivo ou capturar imagem e libera a câmera", async () => {
   const dialogs = [];
   const createElement = tag => ({
@@ -250,7 +276,7 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   handlers.install({ waitUntil: promise => { installation = promise; } });
   await installation;
   assert.notEqual(cacheName, "controle-aquario-v38");
-  for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg"]) {
+  for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg", "./icons/filter.svg", "./icons/filter-off.svg"]) {
     assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
   }
 });
@@ -547,7 +573,7 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
       brl: value => `R$ ${Number(value)}`,
       dateBR: value => value,
       esc: value => String(value ?? ""),
-      attachCatalogManager() {},
+      attachCatalogManager() {}, enhanceCatalogSelect() {}, openCatalogList() {},
       fetchCatalogOptions: async () => [],
       formModal: async options => { form = options; },
       localDate: () => "2026-11-26"
@@ -862,7 +888,7 @@ test("fauna agrupa por nome, categoria e nome científico sem misturar espécies
   const module = await loadModule("../js/modules/fauna.js", {
     "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
     "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
-    "./shared.js": { aquariumOptions() {}, attachImagePreview() {}, brl() {}, dateBR() {}, esc() {}, formModal() {}, localDate() {} }
+    "./shared.js": { aquariumOptions() {}, attachFilterToggle() {}, attachImagePreview() {}, brl() {}, dateBR() {}, esc() {}, formModal() {}, localDate() {} }
   });
   const records = [
     { id: "a", categoria_fauna: "peixe", nome_popular: "Lambari", especie_cientifica: "Astyanax lacustris" },
@@ -925,11 +951,13 @@ test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações
     },
     "./shared.js": {
       aquariumOptions: async () => [{ id: "1", nome: "Azul" }, { id: "2", nome: "Verde" }],
-      attachImagePreview() {}, brl: value => String(value), dateBR: value => value,
+      attachFilterToggle() {}, attachImagePreview() {}, brl: value => String(value), dateBR: value => value,
       esc: value => String(value ?? ""), formModal() {}, localDate() {}
     }
   }, { document: { querySelector: () => root } });
   await module.renderFauna();
+  assert.match(root.innerHTML, /id="fauna-filter-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="fauna-filters"/);
+  assert.match(root.innerHTML, /id="fauna-filters" hidden/);
   const grid = elements.get("#fauna-cards");
   assert.match(grid.innerHTML, /5<\/strong> ativos no total/);
   assert.equal((grid.innerHTML.match(/data-fauna-group=/g) || []).length, 1);
@@ -965,59 +993,6 @@ test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações
   assert.match(detail.innerHTML, /Origem: Azul/);
   assert.match(detail.innerHTML, /Destino: Verde/);
   assert.match(detail.innerHTML, /Histórico anterior/);
-});
-
-test("sugest?es de grupos, categorias e itens v?m do cat?logo do usu?rio", async () => {
-  const createInput = (id, value = "") => {
-    const label = { textContent: "" };
-    const field = { querySelector: () => label, classList: { add() {} } };
-    return {
-      id, value, disabled: false, placeholder: "", attributes: {}, listeners: {},
-      setAttribute(name, value) { this.attributes[name] = value; },
-      removeAttribute(name) { delete this.attributes[name]; },
-      addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); },
-      emit(name, event = {}) { (this.listeners[name] || []).forEach(callback => callback(event)); },
-      dispatchEvent(event) { this.emit(event.type, event); },
-      select() {}, after(element) { this.list = element; }, closest() { return field; }, label
-    };
-  };
-  const group = createInput("grupo", "g1");
-  const category = createInput("categoria");
-  const item = createInput("item", "Op??o digitada");
-  const globals = {
-    document: { createElement: () => ({ id: "", innerHTML: "", hidden: false, listeners: {},
-      setAttribute() {}, addEventListener(name, callback) { this.listeners[name] = callback; }, querySelectorAll: () => [] }) },
-    Event: class { constructor(type) { this.type = type; } }
-  };
-  const shared = await loadModule("../js/modules/shared.js", {
-    "../supabaseClient.js": { supabase: {} },
-    "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
-  }, globals);
-  const module = await loadModule("../js/modules/itens.js", {
-    "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
-    "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
-    "./shared.js": { aquariumOptions() {}, attachCatalogManager() {}, attachImagePreview() {}, brl() {}, dateBR() {},
-      esc: value => String(value ?? ""), formModal() {}, localDate() {}, fetchCatalogOptions: async () => [],
-      createSuggestionList: shared.createSuggestionList, normalizeSuggestion: shared.normalizeSuggestion },
-    "./patrimonio.js": { openPatrimonio() {} }
-  }, globals);
-  module.configureItemSuggestions(group, category, item, [
-    { grupo_item: "equipamentos", categoria_item: "Bombas", subcategoria_item: "Bomba personalizada" }
-  ], {
-    groups: [{ id: "g1", chave: "equipamentos" }, { id: "g2", chave: "alimentos" }],
-    categories: [{ id: "c1", grupo_id: "g1", nome: "Bombas" }, { id: "c2", grupo_id: "g2", nome: "Ra??es" }],
-    items: [{ id: "i1", categoria_id: "c1", nome: "Bomba de recalque" }, { id: "i2", categoria_id: "c2", nome: "Ra??o em flocos" }]
-  });
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Bombas/);
-  assert.doesNotMatch(category.list.innerHTML, /Ra??es/);
-  category.value = "Bombas";
-  category.emit("input");
-  item.emit("focus");
-  assert.match(item.list.innerHTML, /Bomba de recalque/);
-  assert.match(item.list.innerHTML, /Bomba personalizada/);
-  assert.doesNotMatch(item.list.innerHTML, /Ra??o em flocos/);
-  assert.equal(item.value, "Op??o digitada");
 });
 
 test("seletor pesquisável mostra opções e mantém validação e identificador do aquário", async () => {
@@ -1093,19 +1068,19 @@ test("seletor pesquisável mostra opções e mantém validação e identificador
   assert.equal(saved.aquario_id, null);
 });
 
-test("itens agrupam por grupo, categoria e item, separando unidades", async () => {
+test("itens agrupam por grupo e item, separando unidades", async () => {
   const module = await loadModule("../js/modules/itens.js", {
     "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
     "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
-    "./shared.js": { aquariumOptions() {}, attachCatalogManager() {}, attachImagePreview() {}, brl() {}, createSuggestionList() {}, dateBR() {}, esc() {}, fetchCatalogOptions: async () => [], formModal() {}, localDate() {}, normalizeSuggestion() {} },
+    "./shared.js": { aquariumOptions() {}, attachCatalogManager() {}, attachFilterToggle() {}, enhanceCatalogSelect() {}, openCatalogList() {}, attachImagePreview() {}, brl() {}, dateBR() {}, esc() {}, fetchCatalogOptions: async () => [], formModal() {}, localDate() {}, normalizeSuggestion() {} },
     "./patrimonio.js": { openPatrimonio() {} }
   });
-  const base = { grupo_item: "alimentacao", categoria_item: "Rações secas", subcategoria_item: "Flocos" };
+  const base = { grupo_item: "alimentacao", subcategoria_item: "Flocos" };
   const groups = module.groupItems([
     { ...base, marca: "A", quantidade_atual: 2, unidade_medida: "un" },
-    { ...base, categoria_item: " rações  secas ", subcategoria_item: "FLOCOS", marca: "B", quantidade_atual: 3, unidade_medida: "un" },
+    { ...base, subcategoria_item: "FLOCOS", marca: "B", quantidade_atual: 3, unidade_medida: "un" },
     { ...base, quantidade_atual: 0.5, unidade_medida: "kg" },
-    { ...base, categoria_item: "Alimentos vivos", quantidade_atual: 1, unidade_medida: "un" }
+    { ...base, subcategoria_item: "Artêmia salina", quantidade_atual: 1, unidade_medida: "un" }
   ]);
   assert.equal(groups.length, 2);
   assert.equal(groups[0].records.length, 3);
@@ -1129,8 +1104,8 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     querySelectorAll: () => []
   };
   const items = [{
-    id: "i", aquario_id: "a", subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", categoria: "equipamento", natureza_estoque: "fixo",
-    grupo_catalogo_id: "g", categoria_catalogo_id: "c", item_catalogo_id: "ci",
+    id: "i", aquario_id: "a", subcategoria_item: "Cilindro", categoria: "equipamento", natureza_estoque: "fixo",
+    grupo_catalogo_id: "g", item_catalogo_id: "ci",
     grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
     quantidade_compra: 1, data_compra: "2026-11-26", custo_unitario: 0,
     unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
@@ -1138,8 +1113,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   let saved;
   const catalogRows = {
     grupos_itens: [{ id: "g", chave: "equipamentos", nome: "Equipamentos", icone: "fa-plug", permite_validade: false }],
-    categorias_itens: [{ id: "c", grupo_id: "g", nome: "Sistemas de CO₂" }],
-    catalogo_itens: [{ id: "ci", grupo_id: "g", categoria_id: "c", nome: "Cilindro" }],
+    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro" }],
     marcas: [], fornecedores: []
   };
   const supabase = {
@@ -1163,7 +1137,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
       return dialog;
     }, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
     "./shared.js": {
-      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachCatalogManager() {}, attachImagePreview() {}, brl: value => `R$ ${value}`,
+      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachCatalogManager() {}, attachFilterToggle() {}, enhanceCatalogSelect() {}, openCatalogList() {}, attachImagePreview() {}, brl: value => `R$ ${value}`,
       dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {},
       fetchCatalogOptions: async () => [],
       createSuggestionList() {}, normalizeSuggestion() {}
@@ -1171,6 +1145,8 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     "./patrimonio.js": { openPatrimonio() {} }
   }, { document: { querySelector: () => root } });
   await module.renderItens("b");
+  assert.match(root.innerHTML, /id="item-filter-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="item-filters"/);
+  assert.match(root.innerHTML, /id="item-filters" hidden/);
   assert.equal(elements.get("#item-aquarium").value, "b");
   assert.doesNotMatch(elements.get("#item-rows").innerHTML, /Cilindro/);
   elements.get("#item-aquarium").value = "a";
@@ -1187,7 +1163,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   assert.equal(form.record.controle_patrimonio, true);
   assert.equal(form.record.controle_peso, false);
   await form.onSave({
-    grupo_catalogo_id: "g", categoria_catalogo_id: "c", item_catalogo_id: "ci",
+    grupo_catalogo_id: "g", item_catalogo_id: "ci",
     marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
     custo_unitario: 0, custo_aquisicao: 0,
     quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,

@@ -1,6 +1,6 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, toast } from "../app.js";
-import { aquariumOptions, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
+import { aquariumOptions, attachFilterToggle, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
 
 const categories = [
   { value: "anfibio", label: "Anfíbios" },
@@ -48,9 +48,12 @@ export async function renderFauna(initialAquariumId = "") {
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">VIDA NOS TANQUES</div><h1>Fauna e Flora</h1>
       <p class="muted">Acompanhe saldos, entradas, transferências e baixas.</p></div>
-      <button class="btn primary" id="fauna-add"><i class="fa-solid fa-plus"></i> Novo registro</button>
+      <div class="pagehead-actions">
+        <button class="btn primary" id="fauna-add"><i class="fa-solid fa-plus"></i> Novo registro</button>
+        <button class="btn filter-toggle" type="button" id="fauna-filter-toggle" aria-label="Mostrar filtros" aria-expanded="false" aria-controls="fauna-filters" title="Mostrar filtros"><img src="./icons/filter.svg" alt=""></button>
+      </div>
     </div>
-    <div class="toolbar">
+    <div class="toolbar" id="fauna-filters" hidden>
       <input class="search" id="fauna-search" type="search" placeholder="Buscar espécies...">
       <select class="search" id="fauna-aquarium" aria-label="Filtrar por aquário"><option value="">Todos os aquários</option></select>
       <select class="search" id="fauna-status" aria-label="Filtrar por status"><option value="">Todos os status</option>
@@ -61,6 +64,7 @@ export async function renderFauna(initialAquariumId = "") {
       <p class="empty">Carregando...</p>
     </section>`;
 
+  attachFilterToggle(root.querySelector("#fauna-filter-toggle"), root.querySelector("#fauna-filters"));
   const aquariumFilter = root.querySelector("#fauna-aquarium");
   const aquariums = await aquariumOptions();
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));

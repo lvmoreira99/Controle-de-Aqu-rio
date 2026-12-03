@@ -192,7 +192,7 @@ export async function renderFinanceiro() {
     let suppliers = await fetchCatalogOptions("fornecedores");
     const fields = [
       ...costFields.slice(0, 5),
-      { name: "fornecedor_id", label: "Local / vendedor", type: "select", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
+      { name: "fornecedor_id", label: "Local / vendedor", type: "select", placeholder: "Selecione...", options: suppliers.map(row => ({ value: row.id, label: row.nome })) },
       ...costFields.slice(5)
     ];
     await formModal({

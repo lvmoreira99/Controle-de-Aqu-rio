@@ -17,7 +17,6 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   grupo uuid;
-  categoria uuid;
   outro uuid;
   rejeitado boolean := false;
 BEGIN
@@ -26,27 +25,20 @@ BEGIN
     RAISE EXCEPTION 'A conta nova não recebeu os grupos e marcas padrão.';
   END IF;
 
-  grupo := public.criar_catalogo_item('grupo', 'Grupo teste', NULL, 'Categoria inicial', 'Item inicial', true);
-  categoria := public.criar_catalogo_item('categoria', 'Categoria extra', grupo, NULL, 'Item extra', false);
-  PERFORM public.criar_catalogo_item('item', 'Outro item', categoria, NULL, NULL, false);
+  grupo := public.criar_catalogo_item('grupo', 'Grupo teste', NULL, 'Item inicial', true);
+  PERFORM public.criar_catalogo_item('item', 'Outro item', grupo, NULL, false);
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.grupos_itens g
-    JOIN public.categorias_itens c ON c.grupo_id = g.id AND c.user_id = g.user_id
-    JOIN public.catalogo_itens i ON i.categoria_id = c.id AND i.grupo_id = g.id AND i.user_id = g.user_id
-    WHERE g.id = grupo AND i.nome = 'Item inicial'
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.catalogo_itens WHERE categoria_id = categoria AND nome = 'Outro item'
-  ) THEN
+  IF (SELECT count(*) FROM public.catalogo_itens i
+      WHERE i.grupo_id = grupo AND i.nome IN ('Item inicial', 'Outro item')) <> 2 THEN
     RAISE EXCEPTION 'A hierarquia de catálogo não foi criada corretamente.';
   END IF;
 
   BEGIN
-    PERFORM public.criar_catalogo_item('categoria', 'Categoria inválida', grupo, NULL, NULL, false);
+    PERFORM public.criar_catalogo_item('grupo', 'Grupo inválido', NULL, NULL, false);
   EXCEPTION WHEN OTHERS THEN
     rejeitado := true;
   END;
-  IF NOT rejeitado THEN RAISE EXCEPTION 'Categoria sem item não foi rejeitada.'; END IF;
+  IF NOT rejeitado THEN RAISE EXCEPTION 'Grupo sem item não foi rejeitado.'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', current_setting('teste.catalogos_outro'), true);
   IF EXISTS (SELECT 1 FROM public.grupos_itens WHERE id = grupo) THEN

@@ -18,9 +18,9 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE i uuid; local_id uuid; rejeitado boolean; hoje date := (clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date;
 BEGIN
-  INSERT INTO public.itens (grupo_item, categoria_item, subcategoria_item, categoria, natureza_estoque,
+  INSERT INTO public.itens (grupo_item, subcategoria_item, categoria, natureza_estoque,
     quantidade_atual, quantidade_compra, custo_unitario, custo_aquisicao, data_compra, data_validade)
-  VALUES ('alimentacao', 'Rações secas', 'Flocos', 'consumivel', 'consumivel', 3, 3, 2, 6, hoje, hoje + 5)
+  VALUES ('alimentacao', 'Flocos', 'consumivel', 'consumivel', 3, 3, 2, 6, hoje, hoje + 5)
   RETURNING id INTO i;
   SELECT id INTO local_id FROM public.itens_estoque_locais WHERE nome = 'Estoque principal';
   PERFORM public.mover_estoque_item(i, 'consumo', 1, local_id);
@@ -41,17 +41,17 @@ BEGIN
   END;
   IF NOT rejeitado THEN RAISE EXCEPTION 'Compra inicial vencida consumida sem confirmação'; END IF;
   UPDATE public.itens SET data_validade = hoje + 5 WHERE id = i;
-  INSERT INTO public.itens (grupo_item, categoria_item, subcategoria_item, categoria, natureza_estoque, quantidade_atual, data_validade)
-  VALUES ('alimentacao','Rações secas','Hoje','consumivel','consumivel',1,hoje),
-    ('alimentacao','Rações secas','Sem saldo','consumivel','consumivel',0,hoje),
-    ('alimentacao','Rações secas','Sem validade','consumivel','consumivel',1,NULL);
+  INSERT INTO public.itens (grupo_item, subcategoria_item, categoria, natureza_estoque, quantidade_atual, data_validade)
+  VALUES ('alimentacao','Hoje','consumivel','consumivel',1,hoje),
+    ('alimentacao','Sem saldo','consumivel','consumivel',0,hoje),
+    ('alimentacao','Sem validade','consumivel','consumivel',1,NULL);
   PERFORM set_config('teste.item', i::text, true);
 END
 $test$;
 
 SELECT set_config('request.jwt.claim.sub', current_setting('teste.outro_usuario'), true);
-INSERT INTO public.itens (grupo_item, categoria_item, subcategoria_item, categoria, natureza_estoque, quantidade_atual, data_validade)
-VALUES ('alimentacao','Rações secas','Outro usuário','consumivel','consumivel',1,
+INSERT INTO public.itens (grupo_item, subcategoria_item, categoria, natureza_estoque, quantidade_atual, data_validade)
+VALUES ('alimentacao','Outro usuário','consumivel','consumivel',1,
   (clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date + 5);
 SELECT set_config('request.jwt.claim.sub', current_setting('teste.usuario'), true);
 DO $test$

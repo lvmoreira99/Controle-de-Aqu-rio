@@ -1,6 +1,6 @@
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, toast } from "../app.js";
-import { aquariumOptions, attachCatalogManager, attachImagePreview, brl, createSuggestionList, dateBR, esc, fetchCatalogOptions, formModal, localDate, normalizeSuggestion } from "./shared.js";
+import { aquariumOptions, attachCatalogManager, attachFilterToggle, attachImagePreview, brl, dateBR, enhanceCatalogSelect, esc, fetchCatalogOptions, formModal, localDate, normalizeSuggestion, openCatalogList } from "./shared.js";
 import { openPatrimonio } from "./patrimonio.js";
 
 const statuses = [
@@ -19,18 +19,16 @@ const controlTypes = [
   { value: "instrumento", label: "Instrumento de medição" }
 ];
 let groups = [];
-let categories = [];
 let catalogItems = [];
 let brands = [];
 let suppliers = [];
-const categoryById = id => categories.find(category => category.id === id);
 const catalogItemById = id => catalogItems.find(item => item.id === id);
 const groupById = id => groups.find(group => group.id === id);
 const groupByKey = key => groups.find(group => group.chave === key);
 const groupLabel = key => groupByKey(key)?.nome || key || "Sem grupo";
 const groupPart = value => (value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
 export const itemGroupKey = item => JSON.stringify([
-  item.grupo_item, groupPart(item.categoria_item), groupPart(item.subcategoria_item)
+  item.grupo_item, groupPart(item.subcategoria_item)
 ]);
 export function groupItems(items) {
   const grouped = new Map();
@@ -50,63 +48,17 @@ export function itemBalances(records) {
   return [...balances].map(([unit, quantity]) => `${quantity} ${unit}`).join(" · ");
 }
 
-export function configureItemSuggestions(groupInput, categoryInput, itemInput, items, catalog = {
-  groups, categories, items: catalogItems
-}) {
-  const categoryList = createSuggestionList(categoryInput);
-  const itemList = createSuggestionList(itemInput);
-  const itemLabel = itemInput.closest(".field").querySelector("label");
-
-  const updateItems = () => {
-    const selectedGroup = catalog.groups.find(group => group.id === groupInput.value || group.chave === groupInput.value);
-    const category = normalizeSuggestion(categoryInput.value);
-    itemLabel.textContent = "Item";
-    itemInput.placeholder = selectedGroup
-      ? category ? "Escolha ou digite um item" : "Selecione uma categoria primeiro"
-      : "";
-    itemInput.readOnly = Boolean(selectedGroup) && !category;
-    itemList.setEnabled(Boolean(selectedGroup) && Boolean(category));
-    if (!selectedGroup) {
-      itemList.setOptions([]);
-      return;
-    }
-    const matchingCategory = catalog.categories.find(option => option.grupo_id === selectedGroup.id &&
-      normalizeSuggestion(option.nome) === category);
-    const savedItems = items.filter(item => item.grupo_item === selectedGroup.chave &&
-      normalizeSuggestion(item.categoria_item) === category).map(item => item.subcategoria_item).filter(Boolean);
-    const suggestions = [...new Set([
-      ...catalog.items.filter(option => option.categoria_id === matchingCategory?.id).map(option => option.nome),
-      ...savedItems
-    ])];
-    itemList.setOptions(suggestions);
-  };
-  const updateCategories = () => {
-    const group = catalog.groups.find(option => option.id === groupInput.value || option.chave === groupInput.value);
-    const suggestions = [...new Set([...catalog.categories.filter(option => option.grupo_id === group?.id).map(option => option.nome), ...items
-      .filter(item => item.grupo_item === group?.chave)
-      .map(item => item.categoria_item).filter(Boolean)])];
-    categoryList.setOptions(suggestions);
-    updateItems();
-  };
-  groupInput.addEventListener("change", updateCategories);
-  categoryInput.addEventListener("input", updateItems);
-  categoryInput.addEventListener("change", updateItems);
-  updateCategories();
-}
-
 async function loadItemCatalogs() {
-  const [groupResult, categoryResult, itemResult, brandResult, supplierResult] = await Promise.all([
+  const [groupResult, itemResult, brandResult, supplierResult] = await Promise.all([
     supabase.from("grupos_itens").select("id,chave,nome,icone,permite_validade").order("nome"),
-    supabase.from("categorias_itens").select("id,grupo_id,nome").order("nome"),
-    supabase.from("catalogo_itens").select("id,grupo_id,categoria_id,nome").order("nome"),
+    supabase.from("catalogo_itens").select("id,grupo_id,nome").order("nome"),
     supabase.from("marcas").select("id,nome").order("nome"),
     supabase.from("fornecedores").select("id,nome").order("nome")
   ]);
-  for (const result of [groupResult, categoryResult, itemResult, brandResult, supplierResult]) {
+  for (const result of [groupResult, itemResult, brandResult, supplierResult]) {
     if (result.error) throw result.error;
   }
   groups = groupResult.data || [];
-  categories = categoryResult.data || [];
   catalogItems = itemResult.data || [];
   brands = brandResult.data || [];
   suppliers = supplierResult.data || [];
@@ -114,13 +66,12 @@ async function loadItemCatalogs() {
 
 function taxonomyOptions(type, parentId = "") {
   if (type === "grupo") return groups;
-  if (type === "categoria") return categories.filter(row => !parentId || row.grupo_id === parentId);
-  return catalogItems.filter(row => !parentId || row.categoria_id === parentId);
+  return catalogItems.filter(row => !parentId || row.grupo_id === parentId);
 }
 
 function updateTaxonomySelect(select, type, parentId = "", selectedId = select.value) {
   const options = taxonomyOptions(type, parentId);
-  const placeholder = type === "grupo" ? "Selecione um grupo" : type === "categoria" ? "Selecione uma categoria" : "Selecione um item";
+  const placeholder = type === "grupo" ? "Selecione um grupo" : "Selecione um item";
   select.innerHTML = `<option value="">${placeholder}</option>${options.map(row =>
     `<option value="${esc(row.id)}">${esc(row.nome)}</option>`).join("")}`;
   select.value = options.some(row => row.id === selectedId) ? selectedId : "";
@@ -130,40 +81,31 @@ async function refreshTaxonomy(selectedType, selectedId) {
   await loadItemCatalogs();
   document.querySelectorAll(".item-form-step").forEach(panel => {
     const group = panel.querySelector('[name="grupo_catalogo_id"]');
-    const category = panel.querySelector('[name="categoria_catalogo_id"]');
     const item = panel.querySelector('[name="item_catalogo_id"]');
     if (group) updateTaxonomySelect(group, "grupo", "", selectedType === "grupo" ? selectedId : group.value);
-    if (category) updateTaxonomySelect(category, "categoria", group?.value || "", selectedType === "categoria" ? selectedId : category.value);
-    if (item) updateTaxonomySelect(item, "item", category?.value || "", selectedType === "item" ? selectedId : item.value);
+    if (item) updateTaxonomySelect(item, "item", group?.value || "", selectedType === "item" ? selectedId : item.value);
   });
 }
 
 function openTaxonomyManager(type, parentId = "", select) {
-  const rows = taxonomyOptions(type, parentId);
-  const labels = { grupo: "grupos", categoria: "categorias", item: "itens" };
-  const singular = { grupo: "grupo", categoria: "categoria", item: "item" };
-  const dialog = modal(`Gerenciar ${labels[type]}`, `<p class="muted">Adicione ${labels[type]} ou altere um nome existente.</p>
-    <div class="catalog-manager-list">${rows.map(row => `<button class="btn" type="button" data-taxonomy-edit="${esc(row.id)}">${esc(row.nome)}</button>`).join("") || `<p class="empty">Nenhum registro cadastrado.</p>`}</div>
-    <button class="btn primary" type="button" data-taxonomy-add>+ Novo ${singular[type]}</button>`);
-  const edit = existing => {
+  const rows = taxonomyOptions(type, parentId).map(row => ({
+    ...row,
+    hint: ""
+  }));
+  const labels = { grupo: "grupos", item: "itens" };
+  const singular = { grupo: "grupo", item: "item" };
+  const edit = (existing, dialog) => {
     dialog.remove();
     const fields = [{ name: "nome", label: `Nome do ${singular[type]}`, required: true }];
     const record = existing ? { nome: existing.nome } : {};
     if (!existing && type === "grupo") fields.push(
-      { name: "categoria", label: "Primeira categoria", required: true },
       { name: "item", label: "Primeiro item", required: true },
       { name: "permite_validade", label: "Controlar validade dos itens deste grupo", type: "checkbox" }
     );
-    if (!existing && type === "categoria") {
+    if (!existing && type === "item") {
       fields.unshift({ name: "grupo_id", label: "Grupo", type: "select", required: true,
         options: groups.map(group => ({ value: group.id, label: group.nome })) });
-      fields.push({ name: "item", label: "Primeiro item da categoria", required: true });
       record.grupo_id = parentId || "";
-    }
-    if (!existing && type === "item") {
-      fields.unshift({ name: "categoria_id", label: "Categoria", type: "select", required: true,
-        options: categories.map(category => ({ value: category.id, label: `${groupById(category.grupo_id)?.nome || ""} · ${category.nome}` })) });
-      record.categoria_id = parentId || "";
     }
     void formModal({
       title: existing ? `Editar ${singular[type]}` : `Novo ${singular[type]}`,
@@ -175,8 +117,8 @@ function openTaxonomyManager(type, parentId = "", select) {
           ? await supabase.rpc("renomear_catalogo_item", { p_tipo: type, p_id: existing.id, p_nome: name })
           : await supabase.rpc("criar_catalogo_item", {
             p_tipo: type, p_nome: name,
-            p_pai_id: type === "categoria" ? values.grupo_id : type === "item" ? values.categoria_id : null,
-            p_categoria: values.categoria || null, p_item: values.item || null,
+            p_pai_id: type === "item" ? values.grupo_id : null,
+            p_item: values.item || null,
             p_permite_validade: values.permite_validade || false
           });
         if (result.error) throw result.error;
@@ -186,44 +128,37 @@ function openTaxonomyManager(type, parentId = "", select) {
         if (!select) return;
         if (type === "grupo") {
           select.value = newId;
-          const categorySelect = select.closest(".formgrid")?.querySelector('[name="categoria_catalogo_id"]');
-          const firstCategory = categories.find(category => category.grupo_id === newId);
-          if (categorySelect && firstCategory) {
-            updateTaxonomySelect(categorySelect, "categoria", newId, firstCategory.id);
-            const itemSelect = select.closest(".formgrid")?.querySelector('[name="item_catalogo_id"]');
-            const firstItem = catalogItems.find(item => item.categoria_id === firstCategory.id);
-            if (itemSelect && firstItem) updateTaxonomySelect(itemSelect, "item", firstCategory.id, firstItem.id);
-          }
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-        }
-        if (type === "categoria") {
-          const groupSelect = select.closest(".formgrid")?.querySelector('[name="grupo_catalogo_id"]');
-          if (groupSelect) groupSelect.value = values.grupo_id || parentId;
-          updateTaxonomySelect(select, "categoria", groupSelect?.value || parentId, newId);
+          const itemSelect = select.closest(".formgrid")?.querySelector('[name="item_catalogo_id"]');
+          const firstItem = catalogItems.find(item => item.grupo_id === newId);
+          if (itemSelect && firstItem) updateTaxonomySelect(itemSelect, "item", newId, firstItem.id);
           select.dispatchEvent(new Event("change", { bubbles: true }));
         }
         if (type === "item") {
-          const categorySelect = select.closest(".formgrid")?.querySelector('[name="categoria_catalogo_id"]');
-          if (categorySelect) categorySelect.value = values.categoria_id || parentId;
-          updateTaxonomySelect(select, "item", categorySelect?.value || parentId, newId);
+          const groupSelect = select.closest(".formgrid")?.querySelector('[name="grupo_catalogo_id"]');
+          if (groupSelect) groupSelect.value = values.grupo_id || parentId;
+          updateTaxonomySelect(select, "item", groupSelect?.value || parentId, newId);
           select.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }
     });
   };
-  dialog.querySelectorAll("[data-taxonomy-edit]").forEach(button => button.addEventListener("click", () =>
-    edit(rows.find(row => row.id === button.dataset.taxonomyEdit))));
-  dialog.querySelector("[data-taxonomy-add]").addEventListener("click", () => edit(null));
+  openCatalogList({
+    title: `Gerenciar ${labels[type]}`,
+    subtitle: `Pesquise, edite o nome ou adicione ${labels[type]}.`,
+    rows,
+    onEdit: (row, dialog) => edit(row, dialog),
+    onAdd: dialog => edit(null, dialog),
+    onDelete: async row => {
+      const { error } = await supabase.rpc("excluir_catalogo_item", { p_tipo: type, p_id: row.id });
+      if (error) throw error;
+      await refreshTaxonomy(type, "");
+    }
+  });
 }
 
 function attachTaxonomyManager(select, type, parent = () => "") {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "btn catalog-add-button";
-  button.textContent = "+";
+  const button = enhanceCatalogSelect(select, type);
   button.setAttribute("aria-label", `Gerenciar ${type}`);
-  button.title = `Gerenciar ${type}`;
-  select.after(button);
   button.addEventListener("click", () => openTaxonomyManager(type, parent(), select));
   return button;
 }
@@ -239,24 +174,27 @@ export async function renderItens(initialAquariumId = "") {
   root.innerHTML = `<div class="pagehead">
       <div><div class="eyebrow">EQUIPAMENTOS E INSUMOS</div><h1>Itens & Estoque</h1>
       <p class="muted">Organize equipamentos, materiais e consumíveis por grupo.</p></div>
-      <button class="btn primary" id="item-add"><i class="fa-solid fa-plus"></i> Novo item</button>
+      <div class="pagehead-actions">
+        <button class="btn primary" id="item-add"><i class="fa-solid fa-plus"></i> Novo item</button>
+        <button class="btn filter-toggle" type="button" id="item-filter-toggle" aria-label="Mostrar filtros" aria-expanded="false" aria-controls="item-filters" title="Mostrar filtros"><img src="./icons/filter.svg" alt=""></button>
+      </div>
     </div>
     <section class="kpi-grid" id="item-kpis"></section>
-    <div class="toolbar"><input class="search" id="item-search" type="search" placeholder="Buscar item, marca ou modelo...">
+    <div class="toolbar" id="item-filters" hidden><input class="search" id="item-search" type="search" placeholder="Buscar item, marca ou modelo...">
       <select class="search" id="item-aquarium"><option value="">Todos os aquários</option></select>
       <select class="search" id="item-group" aria-label="Filtrar por grupo"><option value="">Todos os grupos</option>
         ${groups.map(group => `<option value="${esc(group.chave)}">${esc(group.nome)}</option>`).join("")}
         <option value="__unclassified">Sem grupo</option></select>
-      <select class="search" id="item-category" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
       <select class="search" id="item-subcategory" aria-label="Filtrar por item"><option value="">Todos os itens</option></select>
       <select class="search" id="item-control" aria-label="Filtrar por controle"><option value="">Todos os controles</option><option value="fixo">Reutilizável</option><option value="consumivel">Consumível</option>
         ${controlTypes.map(type => `<option value="controle-${type.value}">${type.label}</option>`).join("")}</select>
       <select class="search" id="item-status" aria-label="Filtrar por status"><option value="">Todos os status</option>${statuses.map(status => `<option value="${status.value}">${status.label}</option>`).join("")}</select>
       <select class="search" id="item-sort" aria-label="Ordenar itens"><option value="recent">Mais recentes</option><option value="name">Item</option><option value="cost">Custo</option></select>
       <button class="btn" type="button" id="item-view-toggle">Ver em grade</button></div>
-    <div class="inventory-results"><section class="card tablewrap" id="item-list"><table><thead><tr><th>Item</th><th>Categoria</th><th>Aquário</th><th>Qtd.</th><th>Custo</th><th>Compras</th><th>Ações</th></tr></thead>
+    <div class="inventory-results"><section class="card tablewrap" id="item-list"><table><thead><tr><th>Item</th><th>Grupo</th><th>Aquário</th><th>Qtd.</th><th>Custo</th><th>Compras</th><th>Ações</th></tr></thead>
       <tbody id="item-rows"><tr><td colspan="7" class="empty">Carregando...</td></tr></tbody></table></section>
       <section id="item-grid" class="inventory-grid" hidden></section></div>`;
+  attachFilterToggle(root.querySelector("#item-filter-toggle"), root.querySelector("#item-filters"));
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
   const aquariumFilter = root.querySelector("#item-aquarium");
   aquariumFilter.innerHTML = `<option value="">Todos os aquários</option>${aquariums.map(aquarium =>
@@ -265,25 +203,16 @@ export async function renderItens(initialAquariumId = "") {
   let items = itemsResult.data || [];
   let gridView = false;
   let visibleGroups = [];
-  const categoryLabel = item => item.categoria_item || item.categoria || "";
 
   const draw = async () => {
     const query = root.querySelector("#item-search").value.trim().toLocaleLowerCase("pt-BR");
-    const categoryFilter = root.querySelector("#item-category");
-    const selectedCategory = categoryFilter.value;
     const group = root.querySelector("#item-group").value;
     const aquariumId = aquariumFilter.value;
-    const categoryNames = [...new Set(items.filter(item => !group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group))
-      .map(categoryLabel).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-    categoryFilter.innerHTML = `<option value="">Todas as categorias</option>${categoryNames.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
-    categoryFilter.value = categoryNames.includes(selectedCategory) ? selectedCategory : "";
-    const category = categoryFilter.value;
     const subcategoryFilter = root.querySelector("#item-subcategory");
     const selectedSubcategory = subcategoryFilter.value;
     subcategoryFilter.setAttribute("aria-label", "Filtrar por item");
     const subcategories = [...new Set(items.filter(item =>
-      (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
-      (!category || categoryLabel(item) === category)).map(item => item.subcategoria_item).filter(Boolean))]
+      !group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)).map(item => item.subcategoria_item).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, "pt-BR"));
     subcategoryFilter.innerHTML = `<option value="">Todos os itens</option>${subcategories.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("")}`;
     subcategoryFilter.value = subcategories.includes(selectedSubcategory) ? selectedSubcategory : "";
@@ -292,11 +221,11 @@ export async function renderItens(initialAquariumId = "") {
     const status = root.querySelector("#item-status").value;
     const visible = items.filter(item => (!aquariumId || item.aquario_id === aquariumId) &&
       (!group || (group === "__unclassified" ? !item.grupo_item : item.grupo_item === group)) &&
-      (!category || categoryLabel(item) === category) && (!subcategory || item.subcategoria_item === subcategory) &&
+      (!subcategory || item.subcategoria_item === subcategory) &&
       (!control || (control.startsWith("controle-")
         ? (item.controles_item || []).includes(control.slice("controle-".length))
         : item.natureza_estoque === control)) && (!status || item.status === status) && (!query ||
-      `${item.categoria} ${item.categoria_item || ""} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
+      `${item.categoria} ${item.subcategoria_item || ""} ${item.marca || ""} ${item.modelo || ""} ${item.local_compra_vendedor || ""} ${item.observacoes || ""}`.toLocaleLowerCase("pt-BR").includes(query)));
     const sort = root.querySelector("#item-sort").value;
     if (sort === "name") visible.sort((a, b) => a.subcategoria_item.localeCompare(b.subcategoria_item, "pt-BR"));
     if (sort === "cost") visible.sort((a, b) => Number(a.custo_aquisicao) - Number(b.custo_aquisicao));
@@ -321,7 +250,7 @@ export async function renderItens(initialAquariumId = "") {
       const photo = group.records.find(row => row.storage_path);
       return `<tr><td><div class="fauna-name">${photo ? `<img data-item-photo="${esc(photo.id)}" alt="" loading="lazy">` : ""}
         <span>${esc(item.subcategoria_item)}</span></div></td>
-        <td>${esc(groupLabel(item.grupo_item))}<small class="item-category-detail">${esc(categoryLabel(item))}</small></td>
+        <td>${esc(groupLabel(item.grupo_item))}</td>
         <td>${esc([...new Set(group.records.map(row => aquariumById.get(row.aquario_id)?.nome).filter(Boolean))].join(" · ") || "—")}</td>
         <td>${esc(itemBalances(group.records))}</td>
         <td>${brl(group.records.reduce((sum, row) => sum + Number(row.custo_aquisicao || 0), 0))}</td>
@@ -333,7 +262,7 @@ export async function renderItens(initialAquariumId = "") {
       return `<article class="card section-card">
         <div class="fauna-name">${photo ? `<img data-item-photo="${esc(photo.id)}" alt="" loading="lazy">` : ""}
           <strong>${esc(item.subcategoria_item)}</strong></div>
-        <p class="muted">${esc(groupLabel(item.grupo_item))} · ${esc(categoryLabel(item))}</p>
+        <p class="muted">${esc(groupLabel(item.grupo_item))}</p>
         <p>${esc(itemBalances(group.records))} · ${group.records.length} compra(s)</p>
         <button class="btn" data-item-group-details="${index}">Ver detalhes</button></article>`;
     }).join("");
@@ -345,9 +274,8 @@ export async function renderItens(initialAquariumId = "") {
 
   const fields = [
     { name: "grupo_catalogo_id", label: "Grupo", type: "select", required: true, options: groups.map(group => ({ value: group.id, label: group.nome })) },
-    { name: "categoria_catalogo_id", label: "Categoria", type: "select", required: true, options: categories.map(category => ({ value: category.id, label: category.nome })) },
     { name: "item_catalogo_id", label: "Item", type: "select", required: true, options: catalogItems.map(item => ({ value: item.id, label: item.nome })) },
-    { name: "marca_id", label: "Marca", type: "select", options: brands.map(brand => ({ value: brand.id, label: brand.nome })) },
+    { name: "marca_id", label: "Marca", type: "select", placeholder: "Selecione...", options: brands.map(brand => ({ value: brand.id, label: brand.nome })) },
     { name: "modelo", label: "Modelo" },
     { name: "custo_unitario", label: "Valor unitário (R$)", type: "number", min: 0, step: "0.01" },
     { name: "custo_aquisicao", label: "Valor total (R$)", type: "number", min: 0, step: "0.01" },
@@ -369,7 +297,7 @@ export async function renderItens(initialAquariumId = "") {
     { name: "horas_uso_dia", label: "Uso diário", type: "select", value: 0, options: [0, 1, 2, 3, 6, 8, 12, 24].map(value => ({ value, label: `${value} h` })) },
     { name: "unidade_medida", label: "Unidade", value: "un" },
     { name: "quantidade_minima_alerta", label: "Estoque mínimo para alerta", type: "number", min: 0, step: "0.01", value: 0 },
-    { name: "fornecedor_id", label: "Vendedor / local de compra", type: "select", options: suppliers.map(supplier => ({ value: supplier.id, label: supplier.nome })) },
+    { name: "fornecedor_id", label: "Vendedor", type: "select", placeholder: "Selecione...", options: suppliers.map(supplier => ({ value: supplier.id, label: supplier.nome })) },
     { name: "status", label: "Status", type: "select", value: "em_uso", options: statuses },
     { name: "observacoes", label: "Observações", type: "textarea", rows: 3, fullWidth: true }
   ];
@@ -382,22 +310,15 @@ export async function renderItens(initialAquariumId = "") {
         ...(existing ? {
           ...existing,
           grupo_catalogo_id: existing.grupo_catalogo_id || groupByKey(existing.grupo_item)?.id,
-          categoria_catalogo_id: existing.categoria_catalogo_id || categories.find(category =>
-            category.grupo_id === groupByKey(existing.grupo_item)?.id && normalizeSuggestion(category.nome) === normalizeSuggestion(existing.categoria_item))?.id,
           item_catalogo_id: existing.item_catalogo_id || catalogItems.find(item =>
-            item.categoria_id === (existing.categoria_catalogo_id || categories.find(category =>
-              category.grupo_id === groupByKey(existing.grupo_item)?.id && normalizeSuggestion(category.nome) === normalizeSuggestion(existing.categoria_item))?.id) &&
+            item.grupo_id === groupByKey(existing.grupo_item)?.id &&
             normalizeSuggestion(item.nome) === normalizeSuggestion(existing.subcategoria_item))?.id,
           marca_id: existing.marca_id || brands.find(brand => normalizeSuggestion(brand.nome) === normalizeSuggestion(existing.marca))?.id,
           fornecedor_id: existing.fornecedor_id || suppliers.find(supplier => normalizeSuggestion(supplier.nome) === normalizeSuggestion(existing.local_compra_vendedor))?.id
         } : {
           grupo_catalogo_id: groups.find(group => group.chave === selectedGroup || group.id === selectedGroup)?.id,
-          categoria_catalogo_id: categories.find(category =>
-            category.grupo_id === groups.find(group => group.chave === selectedGroup || group.id === selectedGroup)?.id &&
-            normalizeSuggestion(category.nome) === normalizeSuggestion(groupDefaults?.categoria_item))?.id,
-          item_catalogo_id: catalogItems.find(item => item.categoria_id === categories.find(category =>
-            category.grupo_id === groups.find(group => group.chave === selectedGroup || group.id === selectedGroup)?.id &&
-            normalizeSuggestion(category.nome) === normalizeSuggestion(groupDefaults?.categoria_item))?.id &&
+          item_catalogo_id: catalogItems.find(item =>
+            item.grupo_id === groups.find(group => group.chave === selectedGroup || group.id === selectedGroup)?.id &&
             normalizeSuggestion(item.nome) === normalizeSuggestion(groupDefaults?.subcategoria_item))?.id
         }),
         ...(existing ? { quantidade_atual: existing.quantidade_compra } : {}),
@@ -412,7 +333,6 @@ export async function renderItens(initialAquariumId = "") {
           quantity.closest(".field").insertAdjacentHTML("beforeend", `<small class="muted">Quantidade original; saldo atual: ${esc(existing.quantidade_atual)} ${esc(existing.unidade_medida)}.</small>`);
         }
         const groupInput = modalRoot.querySelector('[name="grupo_catalogo_id"]');
-        const categoryInput = modalRoot.querySelector('[name="categoria_catalogo_id"]');
         const itemInput = modalRoot.querySelector('[name="item_catalogo_id"]');
         const brandInput = modalRoot.querySelector('[name="marca_id"]');
         const supplierInput = modalRoot.querySelector('[name="fornecedor_id"]');
@@ -432,17 +352,11 @@ export async function renderItens(initialAquariumId = "") {
           totalManuallyEdited = true;
           if (totalCost.value !== "" && Number(quantity.value) > 0) unitCost.value = (Number(totalCost.value) / Number(quantity.value)).toFixed(2);
         });
-        const updateCategories = () => {
-          updateTaxonomySelect(categoryInput, "categoria", groupInput.value);
-          updateItems();
-        };
-        const updateItems = () => updateTaxonomySelect(itemInput, "item", categoryInput.value);
-        groupInput.addEventListener("change", updateCategories);
-        categoryInput.addEventListener("change", updateItems);
-        updateCategories();
+        const updateItems = () => updateTaxonomySelect(itemInput, "item", groupInput.value);
+        groupInput.addEventListener("change", updateItems);
+        updateItems();
         attachTaxonomyManager(groupInput, "grupo");
-        attachTaxonomyManager(categoryInput, "categoria", () => groupInput.value);
-        attachTaxonomyManager(itemInput, "item", () => categoryInput.value);
+        attachTaxonomyManager(itemInput, "item", () => groupInput.value);
         attachCatalogManager(brandInput, { table: "marcas", title: "Marca", onChange: rows => { brands = rows; } });
         attachCatalogManager(supplierInput, { table: "fornecedores", title: "Fornecedor", onChange: rows => { suppliers = rows; } });
         const dimensionNames = ["comprimento_cm", "largura_cm", "altura_cm"];
@@ -488,13 +402,12 @@ export async function renderItens(initialAquariumId = "") {
         const form = modalRoot.querySelector("form");
         const grid = form.querySelector(".formgrid");
         const steps = [
-          { title: "Identificação e compra", names: ["grupo_catalogo_id", "categoria_catalogo_id", "item_catalogo_id", "marca_id", "modelo", "custo_unitario", "custo_aquisicao", "data_compra", "quantidade_atual", "data_validade", "observacoes"] },
+          { title: "Identificação e compra", names: ["grupo_catalogo_id", "item_catalogo_id", "marca_id", "modelo", "custo_unitario", "custo_aquisicao", "data_compra", "quantidade_atual", "data_validade", "fornecedor_id", "observacoes"] },
           { title: "Características técnicas", names: ["tem_dimensao", "dimensoes", "especificacao_tecnica", "potencia_watts", "horas_uso_dia"] },
           { title: "Controle e gestão", names: [
             "natureza_estoque", ...controlTypes.map(type => `controle_${type.value}`),
             "aquario_id", "unidade_medida", "quantidade_minima_alerta", "status"
-          ] },
-          { title: "Aquisição", names: ["fornecedor_id"] }
+          ] }
         ];
         const panels = steps.map((step, index) => {
           const panel = document.createElement("section");
@@ -580,18 +493,15 @@ export async function renderItens(initialAquariumId = "") {
         const selectedControls = controlTypes.filter(type => values[`controle_${type.value}`]).map(type => type.value);
         controlTypes.forEach(type => { delete values[`controle_${type.value}`]; });
         const selectedGroup = groupById(values.grupo_catalogo_id);
-        const selectedCategory = categoryById(values.categoria_catalogo_id);
         const selectedItem = catalogItemById(values.item_catalogo_id);
-        if (!selectedGroup || !selectedCategory || !selectedItem ||
-            selectedCategory.grupo_id !== selectedGroup.id || selectedItem.categoria_id !== selectedCategory.id) {
-          throw new Error("Selecione um grupo, uma categoria e um item compatíveis.");
+        if (!selectedGroup || !selectedItem || selectedItem.grupo_id !== selectedGroup.id) {
+          throw new Error("Selecione um grupo e um item compatíveis.");
         }
         values.grupo_item = selectedGroup.chave;
-        values.categoria_item = selectedCategory.nome;
         values.subcategoria_item = selectedItem.nome;
         values.marca = brands.find(brand => brand.id === values.marca_id)?.nome || null;
         values.local_compra_vendedor = suppliers.find(supplier => supplier.id === values.fornecedor_id)?.nome || null;
-        ["grupo_item", "categoria_item", "subcategoria_item", "marca", "modelo", "local_compra_vendedor"].forEach(name => {
+        ["grupo_item", "subcategoria_item", "marca", "modelo", "local_compra_vendedor"].forEach(name => {
           values[name] = values[name]?.trim() || null;
         });
         if (!selectedGroup.permite_validade) values.data_validade = null;
@@ -654,7 +564,7 @@ export async function renderItens(initialAquariumId = "") {
   const chooseGroup = () => {
     const container = modal("Escolha o grupo do item", `<p class="muted">Selecione o grupo que melhor descreve o item.</p>
       <div class="item-group-choices">${groups.map(group => `<button class="btn" type="button" data-item-group="${esc(group.id)}"><i class="fa-solid fa-fw ${esc(group.icone)}" aria-hidden="true"></i> <span>${esc(group.nome)}</span></button>`).join("")}
-      <button class="btn" type="button" data-manage-groups>+ Gerenciar grupos</button></div>`);
+      <button class="btn" type="button" data-manage-groups aria-label="Gerenciar grupos" title="Gerenciar grupos"><i class="fa-solid fa-pen" aria-hidden="true"></i></button></div>`);
     container.querySelectorAll("[data-item-group]").forEach(button => {
       button.onclick = () => {
         const group = button.dataset.itemGroup;
@@ -714,7 +624,7 @@ export async function renderItens(initialAquariumId = "") {
         options: locals.map(local => ({ value: local.id, label: local.nome })) },
       { name: "valor", label: "Valor pago (R$)", type: "number", min: 0, step: "0.01", required: true },
       { name: "data", label: "Data da compra", type: "date", required: true, value: localDate() },
-      { name: "fornecedor_id", label: "Fornecedor / local de compra", type: "select", options: suppliers.map(supplier => ({ value: supplier.id, label: supplier.nome })) },
+      { name: "fornecedor_id", label: "Fornecedor / local de compra", type: "select", placeholder: "Selecione...", options: suppliers.map(supplier => ({ value: supplier.id, label: supplier.nome })) },
       { name: "controlar_lote", label: "Registrar lote e validade", type: "checkbox", value: (item.controles_item || []).includes("validade") },
       { name: "codigo_lote", label: "Código do lote" },
       { name: "data_fabricacao", label: "Data de fabricação", type: "date" },
@@ -830,7 +740,7 @@ export async function renderItens(initialAquariumId = "") {
         const type = button.dataset.movement;
         if (type === "entrada") {
           stockModal.remove();
-          void run(() => openForm(null, item.grupo_item, { categoria_item: item.categoria_item, subcategoria_item: item.subcategoria_item })).catch(() => {});
+          void run(() => openForm(null, item.grupo_item, { subcategoria_item: item.subcategoria_item })).catch(() => {});
           return;
         }
         void run(() => openMovement(item, locals, lotsWithBalances, stockModal, type, defaultOrigin, defaultDestination)).catch(() => {});
@@ -939,7 +849,7 @@ export async function renderItens(initialAquariumId = "") {
         item: itemById.get(purchase.item_id), initial: false
       }))
     ].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    const dialog = modal(first.subcategoria_item, `<p class="muted">${esc(groupLabel(first.grupo_item))} · ${esc(first.categoria_item)}</p>
+    const dialog = modal(first.subcategoria_item, `<p class="muted">${esc(groupLabel(first.grupo_item))}</p>
       <p><strong>Total: ${esc(itemBalances(records))}</strong></p>
       <div class="row-actions"><button class="btn primary" data-add-purchase>+ Adicionar compra</button></div>
       <h3>Compras</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Marca / modelo</th><th>Quantidade</th><th>Valor unitário</th><th>Total</th><th>Validade</th><th>Saldo</th><th>Ações</th></tr></thead><tbody>
@@ -957,7 +867,7 @@ export async function renderItens(initialAquariumId = "") {
       ${movements.data?.length ? "" : '<tr><td colspan="4" class="empty">Nenhuma movimentação.</td></tr>'}</tbody></table></div>`);
     dialog.querySelector("[data-add-purchase]").onclick = () => {
       dialog.remove();
-      void run(() => openForm(null, first.grupo_item, { categoria_item: first.categoria_item, subcategoria_item: first.subcategoria_item })).catch(() => {});
+      void run(() => openForm(null, first.grupo_item, { subcategoria_item: first.subcategoria_item })).catch(() => {});
     };
     dialog.addEventListener("click", event => {
       const button = event.target.closest("[data-edit],[data-stock],[data-history],[data-delete],[data-assets]");
@@ -974,7 +884,6 @@ export async function renderItens(initialAquariumId = "") {
 
   root.querySelector("#item-add").onclick = chooseGroup;
   root.querySelector("#item-search").oninput = () => draw();
-  root.querySelector("#item-category").onchange = () => draw();
   root.querySelector("#item-group").onchange = () => draw();
   ["item-subcategory", "item-control", "item-status", "item-sort"].forEach(id => {
     root.querySelector(`#${id}`).onchange = () => draw();

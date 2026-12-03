@@ -9,6 +9,19 @@ export const esc = value => String(value ?? "").replace(/[&<>"']/g, character =>
   "'": "&#39;"
 }[character]));
 
+export function attachFilterToggle(button, panel) {
+  const icon = button.querySelector("img");
+  button.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    const expanded = !panel.hidden;
+    const label = expanded ? "Ocultar filtros" : "Mostrar filtros";
+    button.setAttribute("aria-expanded", String(expanded));
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    icon.src = expanded ? "./icons/filter-off.svg" : "./icons/filter.svg";
+  });
+}
+
 export async function fetchWaterParameters() {
   const { data, error } = await supabase.from("catalogo_parametros_agua")
     .select("chave,nome,ordem,legado").order("ordem", { ascending: true });
@@ -23,14 +36,113 @@ export async function fetchCatalogOptions(table) {
   return data || [];
 }
 
-export function attachCatalogManager(select, { table, title, onChange } = {}) {
+// Envolve o select com seletor pesquisável e botão "+" centralizado verticalmente
+export function enhanceCatalogSelect(select, label) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "catalog-select";
+  select.replaceWith(wrapper);
+  const picker = document.createElement("button");
+  picker.type = "button";
+  picker.className = "select-picker";
+  picker.setAttribute("aria-haspopup", "listbox");
+  const panel = document.createElement("div");
+  panel.className = "select-panel";
+  panel.hidden = true;
+  panel.innerHTML = `<input type="search" class="search" placeholder="Pesquisar..." aria-label="Pesquisar ${esc(label)}" autocomplete="off"><div class="select-options" role="listbox"></div>`;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "btn catalog-add-button";
   button.textContent = "+";
-  button.setAttribute("aria-label", `Gerenciar ${title}`);
-  button.title = `Gerenciar ${title}`;
-  select.after(button);
+  button.setAttribute("aria-label", `Gerenciar ${label}`);
+  button.title = `Gerenciar ${label}`;
+  wrapper.append(select, picker, panel, button);
+  select.classList.add("select-native");
+  select.tabIndex = -1;
+
+  const search = panel.querySelector("input");
+  const optionsBox = panel.querySelector(".select-options");
+  const sync = () => {
+    const option = select.selectedOptions[0];
+    picker.textContent = option?.textContent || "Selecione";
+    picker.classList.toggle("is-placeholder", !select.value);
+  };
+  const renderOptions = () => {
+    const query = normalizeSuggestion(search.value);
+    const matches = [...select.options].filter(option => normalizeSuggestion(option.textContent).includes(query));
+    optionsBox.innerHTML = matches.length
+      ? matches.map(option => `<button type="button" role="option" data-value="${esc(option.value)}" aria-selected="${option.value === select.value}">${esc(option.textContent)}</button>`).join("")
+      : `<div class="item-suggestions-empty">Nenhum resultado.</div>`;
+  };
+  const close = () => { panel.hidden = true; picker.setAttribute("aria-expanded", "false"); };
+  const open = () => {
+    search.value = "";
+    renderOptions();
+    panel.hidden = false;
+    picker.setAttribute("aria-expanded", "true");
+    search.focus();
+  };
+  picker.addEventListener("click", () => (panel.hidden ? open() : close()));
+  search.addEventListener("input", renderOptions);
+  search.addEventListener("keydown", event => { if (event.key === "Escape") { event.stopPropagation(); close(); picker.focus(); } });
+  optionsBox.addEventListener("click", event => {
+    const choice = event.target.closest("[data-value]");
+    if (!choice) return;
+    select.value = choice.dataset.value;
+    close();
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  document.addEventListener("click", event => { if (!wrapper.isConnected) return; if (!wrapper.contains(event.target)) close(); });
+
+  // Mantém o rótulo sincronizado quando o código altera o valor ou as opções
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  Object.defineProperty(select, "value", {
+    get() { return descriptor.get.call(this); },
+    set(value) { descriptor.set.call(this, value); sync(); }
+  });
+  new MutationObserver(sync).observe(select, { childList: true });
+  select.addEventListener("change", sync);
+  sync();
+  return button;
+}
+
+// Modal em lista com busca no topo e botão flutuante "+" para adicionar
+export function openCatalogList({ title, subtitle, rows, onEdit, onAdd, onDelete }) {
+  const dialog = modal(title, `<p class="muted catalog-subtitle">${esc(subtitle)}</p>
+    <input type="search" class="search catalog-search" placeholder="Pesquisar..." aria-label="Pesquisar" autocomplete="off">
+    <div class="catalog-manager-list"></div>
+    <button class="btn primary catalog-fab" type="button" data-catalog-add aria-label="Adicionar novo" title="Adicionar novo">+</button>`);
+  dialog.querySelector(".modal").classList.add("catalog-modal");
+  const list = dialog.querySelector(".catalog-manager-list");
+  const searchInput = dialog.querySelector(".catalog-search");
+  const render = () => {
+    const query = normalizeSuggestion(searchInput.value);
+    const matches = rows.filter(row => normalizeSuggestion(`${row.nome} ${row.hint || ""}`).includes(query));
+    list.innerHTML = matches.length
+      ? matches.map(row => `<div class="catalog-row" data-id="${esc(row.id)}"><button type="button" class="catalog-row-main" data-action="edit"><span>${esc(row.nome)}${row.hint ? `<small>${esc(row.hint)}</small>` : ""}</span><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="catalog-row-delete" data-action="delete" aria-label="Excluir ${esc(row.nome)}" title="Excluir"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>`).join("")
+      : `<p class="empty">Nenhum registro encontrado.</p>`;
+  };
+  searchInput.addEventListener("input", render);
+  list.addEventListener("click", event => {
+    const control = event.target.closest("[data-action]");
+    const row = rows.find(item => item.id === control?.closest("[data-id]")?.dataset.id);
+    if (!row) return;
+    if (control.dataset.action === "edit") return onEdit(row, dialog);
+    if (!window.confirm(`Excluir "${row.nome}"?`)) return;
+    void run(async () => {
+      await onDelete(row);
+      rows.splice(rows.indexOf(row), 1);
+      render();
+      toast("Registro excluído.");
+    }).catch(() => {});
+  });
+  dialog.querySelector("[data-catalog-add]").addEventListener("click", () => onAdd(dialog));
+  render();
+  return dialog;
+}
+
+export function attachCatalogManager(select, { table, title, onChange } = {}) {
+  const tipo = table === "marcas" ? "marca" : "fornecedor";
+  const button = enhanceCatalogSelect(select, title);
 
   const refresh = async selectedId => {
     const rows = await fetchCatalogOptions(table);
@@ -46,10 +158,8 @@ export function attachCatalogManager(select, { table, title, onChange } = {}) {
   button.addEventListener("click", () => {
     void run(async () => {
       const rows = await fetchCatalogOptions(table);
-      const list = modal(`Gerenciar ${title}`, `<p class="muted">Adicione ${title.toLocaleLowerCase("pt-BR")} ou altere um nome existente.</p>
-        <div class="catalog-manager-list">${rows.map(row => `<button class="btn" type="button" data-catalog-edit="${esc(row.id)}">${esc(row.nome)}</button>`).join("") || `<p class="empty">Nenhum registro cadastrado.</p>`}</div>
-        <button class="btn primary" type="button" data-catalog-add>+ Nova ${title.toLocaleLowerCase("pt-BR")}</button>`);
-      const edit = existing => {
+      const lower = title.toLocaleLowerCase("pt-BR");
+      const edit = (existing, list) => {
         list.remove();
         void formModal({
           title: existing ? `Editar ${title.toLocaleLowerCase("pt-BR")}` : `Nova ${title.toLocaleLowerCase("pt-BR")}`,
@@ -71,10 +181,18 @@ export function attachCatalogManager(select, { table, title, onChange } = {}) {
           }
         });
       };
-      list.querySelectorAll("[data-catalog-edit]").forEach(control => {
-        control.addEventListener("click", () => edit(rows.find(row => row.id === control.dataset.catalogEdit)));
+        openCatalogList({
+          title: `Gerenciar ${title}`,
+          subtitle: `Pesquise, edite o nome ou adicione ${lower}.`,
+          rows,
+          onEdit: (row, dialog) => edit(row, dialog),
+          onAdd: dialog => edit(null, dialog),
+          onDelete: async row => {
+            const { error } = await supabase.rpc("excluir_catalogo_item", { p_tipo: tipo, p_id: row.id });
+            if (error) throw error;
+            await refresh();
+          }
       });
-      list.querySelector("[data-catalog-add]").addEventListener("click", () => edit(null));
     }).catch(() => {});
   });
   return refresh;
