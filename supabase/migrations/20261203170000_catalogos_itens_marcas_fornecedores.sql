@@ -191,8 +191,14 @@ BEGIN
     UPDATE public.grupos_itens SET nome=btrim(p_nome) WHERE id=p_id AND user_id=auth.uid();
   ELSIF p_tipo='categoria' THEN
     UPDATE public.categorias_itens SET nome=btrim(p_nome) WHERE id=p_id AND user_id=auth.uid();
+    IF NOT FOUND THEN RAISE EXCEPTION 'Registro não encontrado.'; END IF;
+    UPDATE public.itens SET categoria_item=btrim(p_nome)
+      WHERE categoria_catalogo_id=p_id AND user_id=auth.uid();
   ELSIF p_tipo='item' THEN
     UPDATE public.catalogo_itens SET nome=btrim(p_nome) WHERE id=p_id AND user_id=auth.uid();
+    IF NOT FOUND THEN RAISE EXCEPTION 'Registro não encontrado.'; END IF;
+    UPDATE public.itens SET subcategoria_item=btrim(p_nome)
+      WHERE item_catalogo_id=p_id AND user_id=auth.uid();
   ELSE
     RAISE EXCEPTION 'Tipo de catálogo inválido.';
   END IF;
@@ -207,8 +213,11 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = ''
 AS $function$
 BEGIN
   IF TG_OP='INSERT' THEN
-    IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Autenticação obrigatória.'; END IF;
-    NEW.user_id:=auth.uid();
+    IF auth.uid() IS NOT NULL THEN
+      NEW.user_id:=auth.uid();
+    ELSIF NEW.user_id IS NULL THEN
+      RAISE EXCEPTION 'Informe o proprietário do catálogo.';
+    END IF;
   ELSIF NEW.user_id IS DISTINCT FROM OLD.user_id THEN
     RAISE EXCEPTION 'Proprietário imutável.';
   END IF;
@@ -290,6 +299,32 @@ BEGIN
 END
 $function$;
 REVOKE ALL ON FUNCTION private.sincronizar_referencias_catalogo() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.propagate_catalog_name()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $function$
+BEGIN
+  IF TG_TABLE_NAME='marcas' THEN
+    UPDATE public.itens SET marca=NEW.nome WHERE marca_id=NEW.id AND user_id=NEW.user_id;
+  ELSE
+    UPDATE public.itens SET local_compra_vendedor=NEW.nome WHERE fornecedor_id=NEW.id AND user_id=NEW.user_id;
+    UPDATE public.itens_historico_compras SET local_compra_vendedor=NEW.nome
+      WHERE fornecedor_id=NEW.id AND user_id=NEW.user_id;
+    UPDATE public.itens_estoque_movimentos SET fornecedor=NEW.nome
+      WHERE fornecedor_id=NEW.id AND user_id=NEW.user_id;
+    UPDATE public.itens_unidades SET fornecedor=NEW.nome
+      WHERE fornecedor_id=NEW.id AND user_id=NEW.user_id;
+    UPDATE public.custos_manutencao SET local_compra_vendedor=NEW.nome
+      WHERE fornecedor_id=NEW.id AND user_id=NEW.user_id;
+  END IF;
+  RETURN NEW;
+END
+$function$;
+REVOKE ALL ON FUNCTION private.propagate_catalog_name() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER marcas_nome_sync AFTER UPDATE OF nome ON public.marcas
+  FOR EACH ROW EXECUTE FUNCTION private.propagate_catalog_name();
+CREATE TRIGGER fornecedores_nome_sync AFTER UPDATE OF nome ON public.fornecedores
+  FOR EACH ROW EXECUTE FUNCTION private.propagate_catalog_name();
 
 CREATE TRIGGER itens_catalogo_sync BEFORE INSERT OR UPDATE OF grupo_item,categoria_item,subcategoria_item,marca,
   local_compra_vendedor,grupo_catalogo_id,categoria_catalogo_id,item_catalogo_id,marca_id,fornecedor_id ON public.itens

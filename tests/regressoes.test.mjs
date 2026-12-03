@@ -516,6 +516,8 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
       brl: value => `R$ ${Number(value)}`,
       dateBR: value => value,
       esc: value => String(value ?? ""),
+      attachCatalogManager() {},
+      fetchCatalogOptions: async () => [],
       formModal: async options => { form = options; },
       localDate: () => "2026-11-26"
     }
@@ -934,7 +936,7 @@ test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações
   assert.match(detail.innerHTML, /Histórico anterior/);
 });
 
-test("categorias sugerem itens do grupo sem apagar valores existentes", async () => {
+test("sugest?es de grupos, categorias e itens v?m do cat?logo do usu?rio", async () => {
   const createInput = (id, value = "") => {
     const label = { textContent: "" };
     const field = { querySelector: () => label, classList: { add() {} } };
@@ -945,22 +947,15 @@ test("categorias sugerem itens do grupo sem apagar valores existentes", async ()
       addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); },
       emit(name, event = {}) { (this.listeners[name] || []).forEach(callback => callback(event)); },
       dispatchEvent(event) { this.emit(event.type, event); },
-      select() { this.selected = true; },
-      after(element) { this.list = element; },
-      closest() { return field; },
-      label
+      select() {}, after(element) { this.list = element; }, closest() { return field; }, label
     };
   };
-  const group = createInput("grupo", "equipamentos");
+  const group = createInput("grupo", "g1");
   const category = createInput("categoria");
-  const item = createInput("item", "Peça personalizada");
+  const item = createInput("item", "Op??o digitada");
   const globals = {
-    document: { createElement: () => ({
-      id: "", innerHTML: "", hidden: false, listeners: {},
-      setAttribute() {},
-      addEventListener(name, callback) { this.listeners[name] = callback; },
-      querySelectorAll: () => []
-    }) },
+    document: { createElement: () => ({ id: "", innerHTML: "", hidden: false, listeners: {},
+      setAttribute() {}, addEventListener(name, callback) { this.listeners[name] = callback; }, querySelectorAll: () => [] }) },
     Event: class { constructor(type) { this.type = type; } }
   };
   const shared = await loadModule("../js/modules/shared.js", {
@@ -970,236 +965,28 @@ test("categorias sugerem itens do grupo sem apagar valores existentes", async ()
   const module = await loadModule("../js/modules/itens.js", {
     "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
     "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
-    "./shared.js": {
-      aquariumOptions() {}, attachImagePreview() {}, brl() {}, dateBR() {},
-      esc: value => String(value ?? ""), formModal() {}, localDate() {},
-      createSuggestionList: shared.createSuggestionList, normalizeSuggestion: shared.normalizeSuggestion
-    },
+    "./shared.js": { aquariumOptions() {}, attachCatalogManager() {}, attachImagePreview() {}, brl() {}, dateBR() {},
+      esc: value => String(value ?? ""), formModal() {}, localDate() {}, fetchCatalogOptions: async () => [],
+      createSuggestionList: shared.createSuggestionList, normalizeSuggestion: shared.normalizeSuggestion },
     "./patrimonio.js": { openPatrimonio() {} }
   }, globals);
-
   module.configureItemSuggestions(group, category, item, [
-    { grupo_item: "equipamentos", categoria_item: "Controle térmico", subcategoria_item: "Aquecedor especial" },
-    { grupo_item: "hardscape_substratos", categoria_item: "Rochas naturais", subcategoria_item: "Rocha personalizada" },
-    { grupo_item: "quimicos_suplementos", categoria_item: "Tratamento de água", subcategoria_item: "Condicionador especial" },
-    { grupo_item: "alimentacao", categoria_item: "Rações secas", subcategoria_item: "Ração especial" },
-    { grupo_item: "ferramentas_manutencao", categoria_item: "Limpeza", subcategoria_item: "Escova especial" }
-  ]);
-  assert.equal(item.readOnly, true);
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.placeholder, "Selecione uma categoria primeiro");
+    { grupo_item: "equipamentos", categoria_item: "Bombas", subcategoria_item: "Bomba personalizada" }
+  ], {
+    groups: [{ id: "g1", chave: "equipamentos" }, { id: "g2", chave: "alimentos" }],
+    categories: [{ id: "c1", grupo_id: "g1", nome: "Bombas" }, { id: "c2", grupo_id: "g2", nome: "Ra??es" }],
+    items: [{ id: "i1", categoria_id: "c1", nome: "Bomba de recalque" }, { id: "i2", categoria_id: "c2", nome: "Ra??o em flocos" }]
+  });
   category.emit("focus");
-  assert.match(category.list.innerHTML, /Filtragem e tratamento/);
-
-  category.value = "Filtragem e tratamento";
+  assert.match(category.list.innerHTML, /Bombas/);
+  assert.doesNotMatch(category.list.innerHTML, /Ra??es/);
+  category.value = "Bombas";
   category.emit("input");
-  assert.equal(item.readOnly, false);
   item.emit("focus");
-  assert.match(item.list.innerHTML, /Filtro canister/);
-  assert.doesNotMatch(item.list.innerHTML, /Aquecedor/);
-  assert.equal(item.value, "Peça personalizada");
-
-  category.value = "Controle térmico";
-  category.emit("change");
-  item.emit("focus");
-  assert.match(item.list.innerHTML, /Aquecedor especial/);
-  assert.doesNotMatch(item.list.innerHTML, /Filtro canister/);
-  assert.equal(item.value, "Peça personalizada");
-
-  for (const [categoryName, itemName] of [
-    ["Circulação e oxigenação", "Bomba de recalque"],
-    ["Iluminação", "Luminária LED"],
-    ["Automação", "Bomba dosadora"],
-    ["Sistemas de CO₂", "Cilindro de CO₂"]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    assert.ok(item.list.innerHTML.includes(itemName), `${itemName} não foi sugerido em ${categoryName}`);
-  }
-
-  group.value = "hardscape_substratos";
-  category.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.readOnly, true);
-  assert.equal(item.value, "Peça personalizada");
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Substratos inertes/);
-  assert.doesNotMatch(category.list.innerHTML, /Filtragem e tratamento/);
-
-  for (const [categoryName, itemNames] of [
-    ["Substratos inertes", ["Areia de quartzo", "Areia de duna", "Areia fina", "Areia para filtro de piscina", "Cascalho de rio", "Basalto", "Seixos rolados"]],
-    ["Substratos tamponadores", ["Aragonita", "Dolomita", "Cascalho de coral moído", "Samoa Pink"]],
-    ["Substratos férteis", ["Solos férteis industrializados", "Amazônia", "Aquasolo", "Húmus tratado", "Laterita"]],
-    ["Complementos de substrato", ["Cápsulas fertilizantes", "Root Tabs"]],
-    ["Troncos e raízes", ["Aroeira", "Red Moor", "Driftwood", "Outras raízes"]],
-    ["Rochas naturais", ["Dragon Stone", "Seiryu", "Sansibar", "Rocha viva", "Rocha base marinha", "Rocha personalizada"]],
-    ["Elementos naturais complementares", ["Folhas de amendoeira", "Catappa", "Outras folhas secas"]],
-    ["Decoração artificial", ["Enfeites de resina", "Plantas artificiais", "Fundos e pôsteres", "Tocas de cerâmica"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    assert.equal(item.readOnly, false);
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  assert.equal(item.value, "Peça personalizada");
-
-  group.value = "equipamentos";
-  category.value = "Filtragem e tratamento";
-  group.emit("change");
-  item.emit("focus");
-  assert.match(item.list.innerHTML, /Filtro canister/);
-  assert.doesNotMatch(item.list.innerHTML, /Areia de quartzo/);
-
-  group.value = "midias_filtrantes";
-  category.value = "";
-  group.emit("change");
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Mecânicas/);
-  assert.equal(item.readOnly, true);
-  for (const [categoryName, itemNames] of [
-    ["Mecânicas", ["Perlon", "Lã acrílica", "Esponjas filtrantes", "Meias filtrantes (filter bags)"]],
-    ["Biológicas", ["Cerâmicas porosas", "Vidro sinterizado", "Siporax", "Matrix", "K1", "Bioballs"]],
-    ["Químicas", ["Carvão ativado", "Purigen", "Resinas removedoras de fosfato e silicato", "Zeólita"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  category.value = "Biológicas";
-  category.emit("change");
-  item.value = "Siporax";
-  item.emit("click");
-  assert.equal(item.value, "Siporax");
-  assert.equal(item.selected, true);
-  assert.match(item.list.innerHTML, /Matrix/);
-  item.value = "ceramica";
-  item.emit("input");
-  assert.match(item.list.innerHTML, /Cerâmicas porosas/);
-  assert.doesNotMatch(item.list.innerHTML, /Matrix/);
-  item.emit("click");
-  assert.match(item.list.innerHTML, /Matrix/);
-  category.value = "";
-  category.emit("input");
-  assert.equal(item.readOnly, true);
-  assert.equal(item.value, "ceramica");
-
-  group.value = "testes_medicao";
-  category.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Testes básicos/);
-  assert.doesNotMatch(category.list.innerHTML, /Mecânicas/);
-  for (const [categoryName, itemNames] of [
-    ["Testes básicos", ["pH", "Amônia", "Nitrito", "Nitrato", "Cloro"]],
-    ["Testes para plantados", ["Ferro", "Fosfato", "Potássio", "GH", "KH", "Indicadores de CO₂ (Drop Checker)"]],
-    ["Testes para marinhos", ["Salinidade", "Densidade", "Reserva alcalina", "Cálcio", "Magnésio", "Silicato"]],
-    ["Instrumentos", ["Termômetros de vidro", "Termômetros digitais", "Densímetros", "Refratômetros", "Medidores de TDS", "Medidores de condutividade", "Medidores de pH"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  assert.equal(item.value, "ceramica");
-  category.value = "Testes marinhos";
-  category.emit("change");
-  item.emit("focus");
-  assert.match(item.list.innerHTML, /Salinidade/);
-
-  group.value = "quimicos_suplementos";
-  category.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.readOnly, true);
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Tratamento de água/);
-  assert.doesNotMatch(category.list.innerHTML, /Testes básicos/);
-  for (const [categoryName, itemNames] of [
-    ["Tratamento de água", ["Anticloro", "Condicionadores", "Clarificantes", "Algicidas", "Condicionador especial"]],
-    ["Biologia", ["Aceleradores biológicos", "Bactérias nitrificantes", "Fontes de carbono"]],
-    ["Sais e tamponadores", ["Sal sintético marinho", "Sais para ciclídeos", "Sais para kinguios", "Buffers", "Reguladores de pH/KH"]],
-    ["Fertilizantes para plantados", ["Carbono líquido", "Fertilizantes NPK", "Ferro", "Micronutrientes"]],
-    ["Suplementos marinhos", ["Cálcio", "Magnésio", "Reserva alcalina", "Iodo", "Estrôncio", "Aminoácidos"]],
-    ["Farmácia e quarentena", ["Bactericidas", "Fungicidas", "Antiparasitários", "Azul de metileno", "Labcon Ictio", "Melafix", "Sal grosso sem iodo"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  assert.equal(item.value, "ceramica");
-
-  group.value = "alimentacao";
-  category.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.readOnly, true);
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Rações secas/);
-  assert.doesNotMatch(category.list.innerHTML, /Farmácia e quarentena/);
-  for (const [categoryName, itemNames] of [
-    ["Rações secas", ["Flocos", "Grânulos", "Pellets flutuantes", "Pellets de fundo", "Pastilhas para cascudos", "Pastilhas para coridoras", "Nori", "Ração especial"]],
-    ["Alimentação de corais", ["Reef Roids", "Rações em pó", "Fitoplâncton", "Zooplâncton"]],
-    ["Alimentos vivos", ["Artêmia salina", "Enquitréias", "Náuplios"]],
-    ["Alimentos congelados", ["Bloodworms", "Patês congelados", "Outros alimentos congelados"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  assert.equal(item.value, "ceramica");
-
-  group.value = "ferramentas_manutencao";
-  category.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.readOnly, true);
-  category.emit("focus");
-  assert.match(category.list.innerHTML, /Limpeza/);
-  assert.doesNotMatch(category.list.innerHTML, /Rações secas/);
-  for (const [categoryName, itemNames] of [
-    ["Limpeza", ["Limpador magnético", "Raspador de lâmina", "Escovas para mangueiras", "Escovas para bombas", "Escova especial"]],
-    ["Troca parcial de água", ["Sifões", "Baldes", "Galões", "Mangueiras de nível", "Bombas de transferência"]],
-    ["Manuseio e poda", ["Redes", "Puçás", "Pinças retas", "Pinças curvas", "Tesouras", "Espátulas para substrato"]],
-    ["Fixação e montagem", ["Cola de cianoacrilato em gel", "Durepoxi aquático", "Materiais de fixação", "Silicone"]]
-  ]) {
-    category.value = categoryName;
-    category.emit("change");
-    item.emit("focus");
-    for (const itemName of itemNames) {
-      assert.ok(item.list.innerHTML.includes(`>${itemName}</div>`), `${itemName} não foi sugerido em ${categoryName}`);
-    }
-    assert.equal((item.list.innerHTML.match(/role="option"/g) || []).length, itemNames.length);
-  }
-  assert.equal(item.value, "ceramica");
-
-  group.value = "";
-  group.emit("change");
-  assert.equal(item.label.textContent, "Item");
-  assert.equal(item.readOnly, false);
-  assert.equal(item.attributes.role, undefined);
-  assert.equal(item.value, "ceramica");
+  assert.match(item.list.innerHTML, /Bomba de recalque/);
+  assert.match(item.list.innerHTML, /Bomba personalizada/);
+  assert.doesNotMatch(item.list.innerHTML, /Ra??o em flocos/);
+  assert.equal(item.value, "Op??o digitada");
 });
 
 test("seletor pesquisável mostra opções e mantém validação e identificador do aquário", async () => {
@@ -1279,7 +1066,7 @@ test("itens agrupam por grupo, categoria e item, separando unidades", async () =
   const module = await loadModule("../js/modules/itens.js", {
     "../supabaseClient.js": { supabase: {}, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
     "../app.js": { modal() {}, run() {}, setAquariumContext() {}, state: {}, toast() {} },
-    "./shared.js": { aquariumOptions() {}, attachImagePreview() {}, brl() {}, createSuggestionList() {}, dateBR() {}, esc() {}, formModal() {}, localDate() {}, normalizeSuggestion() {} },
+    "./shared.js": { aquariumOptions() {}, attachCatalogManager() {}, attachImagePreview() {}, brl() {}, createSuggestionList() {}, dateBR() {}, esc() {}, fetchCatalogOptions: async () => [], formModal() {}, localDate() {}, normalizeSuggestion() {} },
     "./patrimonio.js": { openPatrimonio() {} }
   });
   const base = { grupo_item: "alimentacao", categoria_item: "Rações secas", subcategoria_item: "Flocos" };
@@ -1312,11 +1099,18 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   };
   const items = [{
     id: "i", aquario_id: "a", subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", categoria: "equipamento", natureza_estoque: "fixo",
+    grupo_catalogo_id: "g", categoria_catalogo_id: "c", item_catalogo_id: "ci",
     grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
     quantidade_compra: 1, data_compra: "2026-11-26", custo_unitario: 0,
     unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
   }];
   let saved;
+  const catalogRows = {
+    grupos_itens: [{ id: "g", chave: "equipamentos", nome: "Equipamentos", icone: "fa-plug", permite_validade: false }],
+    categorias_itens: [{ id: "c", grupo_id: "g", nome: "Sistemas de CO₂" }],
+    catalogo_itens: [{ id: "ci", grupo_id: "g", categoria_id: "c", nome: "Cilindro" }],
+    marcas: [], fornecedores: []
+  };
   const supabase = {
     from(table) {
       return {
@@ -1325,7 +1119,7 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
         in() { return this; },
         update(values) { saved = values; return this; },
         eq() { return this; },
-        then(resolve, reject) { return Promise.resolve({ data: table === "itens" ? items : [], error: null }).then(resolve, reject); }
+        then(resolve, reject) { return Promise.resolve({ data: table === "itens" ? items : catalogRows[table] || [], error: null }).then(resolve, reject); }
       };
     }
   };
@@ -1338,8 +1132,9 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
       return dialog;
     }, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
     "./shared.js": {
-      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachImagePreview() {}, brl: value => `R$ ${value}`,
+      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachCatalogManager() {}, attachImagePreview() {}, brl: value => `R$ ${value}`,
       dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {},
+      fetchCatalogOptions: async () => [],
       createSuggestionList() {}, normalizeSuggestion() {}
     },
     "./patrimonio.js": { openPatrimonio() {} }
@@ -1361,7 +1156,8 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   assert.equal(form.record.controle_patrimonio, true);
   assert.equal(form.record.controle_peso, false);
   await form.onSave({
-    subcategoria_item: "Cilindro", categoria_item: "Sistemas de CO₂", grupo_item: "equipamentos", natureza_estoque: "fixo",
+    grupo_catalogo_id: "g", categoria_catalogo_id: "c", item_catalogo_id: "ci",
+    marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
     custo_unitario: 0, custo_aquisicao: 0,
     quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
     controle_patrimonio: true, controle_peso: true

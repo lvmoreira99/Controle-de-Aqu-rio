@@ -50,13 +50,15 @@ export function itemBalances(records) {
   return [...balances].map(([unit, quantity]) => `${quantity} ${unit}`).join(" · ");
 }
 
-export function configureItemSuggestions(groupInput, categoryInput, itemInput, items) {
+export function configureItemSuggestions(groupInput, categoryInput, itemInput, items, catalog = {
+  groups, categories, items: catalogItems
+}) {
   const categoryList = createSuggestionList(categoryInput);
   const itemList = createSuggestionList(itemInput);
   const itemLabel = itemInput.closest(".field").querySelector("label");
 
   const updateItems = () => {
-    const selectedGroup = groups.find(group => group.id === groupInput.value || group.chave === groupInput.value);
+    const selectedGroup = catalog.groups.find(group => group.id === groupInput.value || group.chave === groupInput.value);
     const category = normalizeSuggestion(categoryInput.value);
     itemLabel.textContent = "Item";
     itemInput.placeholder = selectedGroup
@@ -68,19 +70,19 @@ export function configureItemSuggestions(groupInput, categoryInput, itemInput, i
       itemList.setOptions([]);
       return;
     }
-    const matchingCategory = categories.find(option => option.grupo_id === selectedGroup.id &&
+    const matchingCategory = catalog.categories.find(option => option.grupo_id === selectedGroup.id &&
       normalizeSuggestion(option.nome) === category);
     const savedItems = items.filter(item => item.grupo_item === selectedGroup.chave &&
       normalizeSuggestion(item.categoria_item) === category).map(item => item.subcategoria_item).filter(Boolean);
     const suggestions = [...new Set([
-      ...catalogItems.filter(option => option.categoria_id === matchingCategory?.id).map(option => option.nome),
+      ...catalog.items.filter(option => option.categoria_id === matchingCategory?.id).map(option => option.nome),
       ...savedItems
     ])];
     itemList.setOptions(suggestions);
   };
   const updateCategories = () => {
-    const group = groups.find(option => option.id === groupInput.value || option.chave === groupInput.value);
-    const suggestions = [...new Set([...categories.filter(option => option.grupo_id === group?.id).map(option => option.nome), ...items
+    const group = catalog.groups.find(option => option.id === groupInput.value || option.chave === groupInput.value);
+    const suggestions = [...new Set([...catalog.categories.filter(option => option.grupo_id === group?.id).map(option => option.nome), ...items
       .filter(item => item.grupo_item === group?.chave)
       .map(item => item.categoria_item).filter(Boolean)])];
     categoryList.setOptions(suggestions);
@@ -198,11 +200,13 @@ function openTaxonomyManager(type, parentId = "", select) {
           const groupSelect = select.closest(".formgrid")?.querySelector('[name="grupo_catalogo_id"]');
           if (groupSelect) groupSelect.value = values.grupo_id || parentId;
           updateTaxonomySelect(select, "categoria", groupSelect?.value || parentId, newId);
+          select.dispatchEvent(new Event("change", { bubbles: true }));
         }
         if (type === "item") {
           const categorySelect = select.closest(".formgrid")?.querySelector('[name="categoria_catalogo_id"]');
           if (categorySelect) categorySelect.value = values.categoria_id || parentId;
           updateTaxonomySelect(select, "item", categorySelect?.value || parentId, newId);
+          select.dispatchEvent(new Event("change", { bubbles: true }));
         }
       }
     });
