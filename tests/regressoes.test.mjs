@@ -41,6 +41,47 @@ test("módulos alterados possuem sintaxe válida", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
 });
 
+test("campo de foto oferece câmera sem alterar o seletor de arquivos", async () => {
+  const createElement = tag => ({
+    tagName: tag,
+    children: [],
+    attributes: {},
+    listeners: {},
+    append(...children) { this.children.push(...children); },
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    click() {
+      this.clickCount = (this.clickCount || 0) + 1;
+      this.listeners.click?.();
+    },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; }
+  });
+  const shared = await loadModule("../js/modules/shared.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
+  }, { document: { createElement } });
+  const input = createElement("input");
+  input.id = "photo";
+  input.required = true;
+  input.files = [];
+  input.before = element => { input.sourceOptions = element; };
+  input.after = element => { input.preview = element; };
+  input.setCustomValidity = () => {};
+  input.isConnected = true;
+  shared.attachImagePreview(input);
+
+  const [sourceHint, cameraButton] = input.sourceOptions.children;
+  assert.equal(input.required, true);
+  assert.match(sourceHint.textContent, /arquivos do dispositivo/);
+  assert.equal(input.sourceOptions.attributes["aria-label"], "Opções para adicionar a imagem");
+  cameraButton.click();
+  assert.equal(input.attributes.capture, "environment");
+  assert.equal(input.clickCount, 1);
+  input.click();
+  assert.equal(input.attributes.capture, undefined);
+  assert.equal(input.clickCount, 2);
+});
+
 test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual", async () => {
   for (const initialPassword of [false, true]) {
     let hasPassword = initialPassword;

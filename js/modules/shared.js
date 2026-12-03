@@ -136,6 +136,32 @@ export const brl = value => new Intl.NumberFormat("pt-BR", {
 }).format(Number(value || 0));
 
 export function attachImagePreview(input) {
+  const sourceOptions = document.createElement("div");
+  sourceOptions.className = "image-source-options";
+  sourceOptions.setAttribute("role", "group");
+  sourceOptions.setAttribute("aria-label", "Opções para adicionar a imagem");
+  const sourceHint = document.createElement("small");
+  sourceHint.className = "muted";
+  sourceHint.textContent = "Tire uma foto ou escolha uma imagem nos arquivos do dispositivo.";
+  const cameraButton = document.createElement("button");
+  cameraButton.type = "button";
+  cameraButton.className = "btn primary";
+  cameraButton.textContent = "Tirar foto";
+  cameraButton.setAttribute("aria-label", "Tirar foto com a câmera do dispositivo");
+  sourceOptions.append(sourceHint, cameraButton);
+  input.before(sourceOptions);
+
+  let cameraRequested = false;
+  cameraButton.addEventListener("click", () => {
+    input.setAttribute("capture", "environment");
+    cameraRequested = true;
+    input.click();
+    cameraRequested = false;
+  });
+  input.addEventListener("click", () => {
+    if (!cameraRequested) input.removeAttribute("capture");
+  });
+
   const preview = document.createElement("div");
   preview.className = "image-upload-preview";
   preview.hidden = true;
