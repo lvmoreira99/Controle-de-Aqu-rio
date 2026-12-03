@@ -1,4 +1,4 @@
-import { supabase } from "../supabaseClient.js";
+import { createPasswordVerificationClient, supabase } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
@@ -61,6 +61,10 @@ export async function renderConfiguracoes() {
       <div class="field"><span>Conta</span><input value="${esc(profile.status_conta)}" readonly></div>
       <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
     </form></section>
+    <section class="card section-card"><h2>Senha de acesso</h2>
+      <p class="muted">Use seu e-mail e sua senha para entrar, inclusive se você também usa o Google.</p>
+      <button class="btn" id="password-action" type="button" disabled>Verificando senha...</button>
+      <p class="muted" id="password-status" role="status"></p></section>
     <section class="card section-card"><h2>Tarifa de energia</h2><form id="tariff-form" class="tariff-form">
       <label class="field"><span>Valor por kWh (R$)</span><input name="tarifa_kwh" type="number" min="0" step="0.0001" required value="${esc(settings.tarifa_kwh)}"></label>
       <button class="btn primary" type="submit">Salvar tarifa</button>
@@ -74,6 +78,70 @@ export async function renderConfiguracoes() {
   const phoneInput = root.querySelector('[name="telefone"]');
   phoneInput.addEventListener("input", () => maskPhone(phoneInput));
   maskPhone(phoneInput);
+
+  const initializePassword = async () => {
+    const passwordButton = root.querySelector("#password-action");
+    const passwordStatus = root.querySelector("#password-status");
+    let result;
+    try {
+      result = await supabase.rpc("minha_conta_tem_senha");
+      if (result.error) throw result.error;
+      if (typeof result.data !== "boolean") throw new Error("Resposta inválida ao verificar a senha.");
+    } catch (error) {
+      console.error("Não foi possível verificar a senha da conta:", error);
+      passwordButton.textContent = "Senha indisponível";
+      passwordStatus.textContent = "Não foi possível verificar a senha. Tente novamente mais tarde.";
+      return;
+    }
+    const hasPassword = result.data;
+    passwordButton.disabled = false;
+    passwordButton.textContent = hasPassword ? "Trocar senha" : "Cadastrar senha";
+    passwordButton.addEventListener("click", () => {
+      const passwordModal = modal(hasPassword ? "Trocar senha" : "Cadastrar senha", `
+        <form id="password-form">
+          ${hasPassword ? `<label class="field"><span>Senha atual</span><input name="senha_atual" type="password" autocomplete="current-password" required></label>` : ""}
+          <label class="field"><span>Nova senha</span><input name="nova_senha" type="password" autocomplete="new-password" minlength="6" required></label>
+          <label class="field"><span>Confirmar nova senha</span><input name="confirmar_senha" type="password" autocomplete="new-password" minlength="6" required></label>
+          <div class="form-actions"><button class="btn primary" type="submit">${hasPassword ? "Trocar senha" : "Cadastrar senha"}</button></div>
+        </form>`);
+      const form = passwordModal.querySelector("#password-form");
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        return run(async () => {
+          const values = new FormData(form);
+          const currentPassword = String(values.get("senha_atual") || "");
+          const newPassword = String(values.get("nova_senha") || "");
+          if (newPassword.length < 6) throw new Error("A nova senha deve ter pelo menos 6 caracteres.");
+          if (newPassword !== values.get("confirmar_senha")) throw new Error("As novas senhas não coincidem.");
+          const { data: currentStatus, error: statusError } = await supabase.rpc("minha_conta_tem_senha");
+          if (statusError) throw statusError;
+          if (typeof currentStatus !== "boolean" || currentStatus !== hasPassword) {
+            throw new Error("A situação da senha mudou. Reabra Minha Conta para continuar.");
+          }
+          if (hasPassword) {
+            if (!currentPassword) throw new Error("Informe a senha atual.");
+            const verificationClient = createPasswordVerificationClient();
+            const { data, error } = await verificationClient.auth.signInWithPassword({
+              email: state.user.email, password: currentPassword
+            });
+            if (error?.code === "invalid_credentials") throw new Error("Senha atual incorreta.");
+            if (error) throw error;
+            if (data.user?.id !== state.user.id) throw new Error("Não foi possível confirmar a conta.");
+          };
+          const attributes = hasPassword
+            ? { password: newPassword, current_password: currentPassword }
+            : { password: newPassword };
+          const { error } = await supabase.auth.updateUser(attributes);
+          if (error) throw error;
+          passwordModal.remove();
+          toast(hasPassword ? "Senha alterada." : "Senha cadastrada.");
+          if (!hasPassword) await renderConfiguracoes();
+        }).catch(() => {}).finally(() => { submit.disabled = false; });
+      });
+    });
+  }
 
   root.querySelector("#profile-form").onsubmit = event => {
     event.preventDefault();
@@ -234,4 +302,5 @@ export async function renderConfiguracoes() {
     if (signOutError) throw signOutError;
     window.location.reload();
   });
+  await initializePassword();
 }

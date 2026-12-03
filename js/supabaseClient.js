@@ -2,6 +2,7 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2";
 export const SUPABASE_URL="https://dqtghqqnfcbajqqzdeof.supabase.co";
 export const SUPABASE_ANON_KEY="sb_publishable_gU8f21TO_wjek1_EbUOrWg_2NgksJ66";
 export const supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+export const createPasswordVerificationClient=()=>createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 export const BUCKET="aquamanager-media";
 export const brl=v=>new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(v||0));
 export const dateBR=v=>v?new Intl.DateTimeFormat("pt-BR").format(new Date(v+"T12:00:00")):"—";

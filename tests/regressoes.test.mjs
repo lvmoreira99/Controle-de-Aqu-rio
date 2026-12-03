@@ -32,13 +32,120 @@ test("módulos alterados possuem sintaxe válida", async () => {
   for (const path of [
     "../js/app.js", "../js/modules/auth.js", "../js/modules/shared.js", "../js/modules/aquarios.js",
     "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/patrimonio.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
-    "../js/modules/rotinas.js",
+    "../js/modules/rotinas.js", "../js/modules/configuracoes.js",
     "../js/modules/notificacoes.js"
   ]) {
     const source = await readFile(new URL(path, import.meta.url), "utf8");
     new vm.SourceTextModule(source);
   }
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
+});
+
+test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual", async () => {
+  for (const initialPassword of [false, true]) {
+    let hasPassword = initialPassword;
+    let verificationError = null;
+    let verificationCalls = 0;
+    const updates = [];
+    const messages = [];
+    const elements = new Map();
+    const element = () => ({
+      value: "", disabled: false, textContent: "", listeners: {},
+      addEventListener(type, handler) { this.listeners[type] = handler; }
+    });
+    const root = {
+      innerHTML: "",
+      querySelector(selector) {
+        if (!elements.has(selector)) elements.set(selector, element());
+        return elements.get(selector);
+      }
+    };
+    const form = element();
+    const submit = element();
+    form.querySelector = () => submit;
+    form.values = { senha_atual: "atual123", nova_senha: "nova123", confirmar_senha: "diferente" };
+    let modalHtml;
+    let removed = false;
+    const supabase = {
+      from(table) {
+        return {
+          select() { return this; }, eq() { return this; },
+          async single() { return { data: { nome: "Teste", email: "teste@example.invalid", telefone: "21999999999", status_conta: "ativo" }, error: null }; },
+          async maybeSingle() { return { data: { tarifa_kwh: 1 }, error: null }; }
+        };
+      },
+      async rpc() { return { data: hasPassword, error: null }; },
+      auth: { async updateUser(values) { updates.push(values); hasPassword = true; return { error: null }; } }
+    };
+    const configuracoes = await loadModule("../js/modules/configuracoes.js", {
+      "../supabaseClient.js": {
+        supabase,
+        createPasswordVerificationClient: () => ({ auth: { async signInWithPassword(values) {
+          verificationCalls++;
+          assert.equal(values.password, "atual123");
+          return { data: { user: { id: "usuario" } }, error: verificationError };
+        } } })
+      },
+      "../app.js": {
+        state: { user: { id: "usuario", email: "teste@example.invalid" } },
+        toast: message => messages.push(message),
+        async run(action) { try { return await action(); } catch (error) { messages.push(error.message); throw error; } },
+        modal(_title, html) { modalHtml = html; return { querySelector: () => form, remove() { removed = true; } }; }
+      },
+      "./shared.js": { aquariumOptions() {}, brl() {}, dateBR() {}, esc: value => String(value ?? ""), fetchWaterParameters() {}, localDate() {} }
+    }, {
+      document: { querySelector: () => root },
+      FormData: class { constructor(f) { this.values = f.values; } get(name) { return this.values[name] ?? null; } }
+    });
+    await configuracoes.renderConfiguracoes();
+    const button = root.querySelector("#password-action");
+    assert.equal(button.textContent, initialPassword ? "Trocar senha" : "Cadastrar senha");
+    button.listeners.click();
+    assert.equal(modalHtml.includes('name="senha_atual"'), initialPassword);
+    assert.match(modalHtml, /name="nova_senha"[\s\S]*name="confirmar_senha"/);
+    const send = () => form.listeners.submit({ preventDefault() {} });
+    await send();
+    assert.match(messages.at(-1), /não coincidem/);
+    assert.equal(updates.length, 0);
+    form.values.confirmar_senha = "nova123";
+    if (initialPassword) {
+      verificationError = { code: "invalid_credentials" };
+      await send();
+      assert.equal(messages.at(-1), "Senha atual incorreta.");
+      assert.equal(updates.length, 0);
+      verificationError = null;
+    }
+    await send();
+    assert.equal(verificationCalls, initialPassword ? 2 : 0);
+    assert.equal(updates[0].password, "nova123");
+    assert.equal(updates[0].current_password, initialPassword ? "atual123" : undefined);
+    assert.equal(removed, true);
+    assert.equal(messages.at(-1), initialPassword ? "Senha alterada." : "Senha cadastrada.");
+    if (!initialPassword) assert.equal(button.textContent, "Trocar senha");
+  }
+});
+
+test("Minha Conta desabilita o gerenciamento se não puder verificar a senha", async () => {
+  const elements = new Map();
+  const root = { innerHTML: "", querySelector(selector) {
+    if (!elements.has(selector)) elements.set(selector, { value: "", disabled: false, textContent: "", addEventListener() {} });
+    return elements.get(selector);
+  } };
+  const supabase = {
+    from() { return { select() { return this; }, eq() { return this; },
+      async single() { return { data: { nome: "Teste", email: "teste@example.invalid", telefone: "", status_conta: "ativo" }, error: null }; },
+      async maybeSingle() { return { data: null, error: null }; } }; },
+    async rpc() { return { data: null, error: new Error("Função indisponível") }; }
+  };
+  const module = await loadModule("../js/modules/configuracoes.js", {
+    "../supabaseClient.js": { supabase, createPasswordVerificationClient() {} },
+    "../app.js": { state: { user: { id: "usuario" } }, modal() {}, run() {}, toast() {} },
+    "./shared.js": { aquariumOptions() {}, brl() {}, dateBR() {}, esc: value => String(value ?? ""), fetchWaterParameters() {}, localDate() {} }
+  }, { document: { querySelector: () => root }, console: { error() {} } });
+  await module.renderConfiguracoes();
+  assert.equal(root.querySelector("#password-action").disabled, true);
+  assert.match(root.querySelector("#password-status").textContent, /Não foi possível verificar/);
+  assert.equal(typeof root.querySelector("#profile-form").onsubmit, "function");
 });
 
 test("service worker atualiza o cache dos arquivos alterados", async () => {
