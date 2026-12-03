@@ -41,45 +41,76 @@ test("módulos alterados possuem sintaxe válida", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
 });
 
-test("campo de foto oferece câmera sem alterar o seletor de arquivos", async () => {
+test("campo de foto permite escolher arquivo ou capturar imagem e libera a câmera", async () => {
+  const dialogs = [];
   const createElement = tag => ({
     tagName: tag,
     children: [],
     attributes: {},
     listeners: {},
+    classList: { add() {} },
     append(...children) { this.children.push(...children); },
     addEventListener(type, handler) { this.listeners[type] = handler; },
     click() {
       this.clickCount = (this.clickCount || 0) + 1;
-      this.listeners.click?.();
+      return this.listeners.click?.();
     },
     setAttribute(name, value) { this.attributes[name] = value; },
-    removeAttribute(name) { delete this.attributes[name]; }
+    removeAttribute(name) { delete this.attributes[name]; },
+    focus() {},
+    remove() { this.removed = true; },
+    play() { return Promise.resolve(); },
+    showModal() { dialogs.push(this); },
+    close() { this.listeners.close?.(); },
+    querySelector(selector) {
+      this.elements ||= {};
+      return this.elements[selector] ||= createElement(selector);
+    }
   });
+  let stopped = 0;
+  let cameraError;
+  const stream = { getTracks: () => [{ stop() { stopped++; } }] };
+  const field = createElement("div");
+  field.querySelectorAll = () => [];
   const shared = await loadModule("../js/modules/shared.js", {
     "../supabaseClient.js": { supabase: {} },
     "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
-  }, { document: { createElement } });
+  }, {
+    document: { createElement, body: {} },
+    navigator: { mediaDevices: { async getUserMedia() { if (cameraError) throw cameraError; return stream; } } },
+    MutationObserver: class { observe() {} disconnect() {} },
+    console: { error() {} }
+  });
   const input = createElement("input");
   input.id = "photo";
   input.required = true;
   input.files = [];
-  input.before = element => { input.sourceOptions = element; };
+  input.closest = () => field;
+  input.before = element => { input.choose = element; };
   input.after = element => { input.preview = element; };
   input.setCustomValidity = () => {};
   input.isConnected = true;
   shared.attachImagePreview(input);
 
-  const [sourceHint, cameraButton] = input.sourceOptions.children;
   assert.equal(input.required, true);
-  assert.match(sourceHint.textContent, /arquivos do dispositivo/);
-  assert.equal(input.sourceOptions.attributes["aria-label"], "Opções para adicionar a imagem");
-  cameraButton.click();
-  assert.equal(input.attributes.capture, "environment");
+  assert.match(input.choose.innerHTML, /Incluir foto/);
+  input.choose.click();
+  dialogs.at(-1).querySelector("[data-files]").click();
   assert.equal(input.clickCount, 1);
-  input.click();
-  assert.equal(input.attributes.capture, undefined);
-  assert.equal(input.clickCount, 2);
+  input.choose.click();
+  dialogs.at(-1).querySelector("[data-camera]").click();
+  await Promise.resolve();
+  const camera = dialogs.at(-1);
+  assert.equal(camera.querySelector("video").srcObject, stream);
+  camera.querySelector("[data-cancel]").click();
+  assert.equal(stopped, 1);
+
+  cameraError = { name: "NotAllowedError" };
+  input.choose.click();
+  dialogs.at(-1).querySelector("[data-camera]").click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(dialogs.at(-1).querySelector(".image-camera-error").textContent, /negado/);
+  dialogs.at(-1).close();
 });
 
 test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual", async () => {

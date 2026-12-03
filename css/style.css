@@ -139,7 +139,22 @@ body:has(> .aquarium-details-modal){overflow:hidden}
 .photo-card{overflow:hidden;border:1px solid var(--line);border-radius:13px}
 .photo-preview{display:block;padding:0;border:0;background:#081723;width:100%;height:190px}
 .photo-preview img{width:100%;height:100%;object-fit:cover}
-.image-source-options{display:flex;flex-wrap:wrap;gap:8px}
+.image-choose{display:inline-flex;align-items:center;justify-content:center;gap:9px;justify-self:start;min-height:44px}
+.image-camera-icon{display:inline-block;width:19px;height:19px;flex:none;background:currentColor;mask:url("../icons/camera.svg") center/contain no-repeat}
+.image-file-input{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.image-dialog{width:min(420px,calc(100% - 32px));max-height:90vh;overflow:auto;background:#102231;color:#e8f2f8;border:1px solid #345065;border-radius:20px;padding:24px;box-shadow:0 20px 60px #0008}
+.image-dialog::backdrop{background:#000b}
+.image-dialog h2{margin:0;font:700 1.2rem Manrope}
+.image-dialog p{line-height:1.5}
+.image-dialog-options{display:grid;gap:10px;margin:20px 0}
+.image-dialog-options .btn{display:flex;align-items:center;gap:12px;min-height:52px;text-align:left}
+.image-dialog-options .btn i{width:19px;text-align:center}
+.image-dialog-cancel{width:100%}
+.image-camera-dialog video{display:block;width:100%;max-height:50vh;aspect-ratio:4/3;object-fit:contain;background:#07131f;border-radius:12px}
+.image-camera-error{color:#ffb3c0}
+.image-camera-error:empty{display:none}
+.image-camera-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-top:16px}
+.image-camera-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .image-upload-preview{display:grid;justify-items:start;gap:8px;margin-top:8px}
 .image-upload-preview[hidden]{display:none}
 .image-upload-preview img{display:block;max-width:100%;max-height:220px;border-radius:12px;object-fit:contain}

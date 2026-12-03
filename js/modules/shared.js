@@ -199,30 +199,52 @@ export const brl = value => new Intl.NumberFormat("pt-BR", {
 }).format(Number(value || 0));
 
 export function attachImagePreview(input) {
-  const sourceOptions = document.createElement("div");
-  sourceOptions.className = "image-source-options";
-  sourceOptions.setAttribute("role", "group");
-  sourceOptions.setAttribute("aria-label", "Opções para adicionar a imagem");
-  const sourceHint = document.createElement("small");
-  sourceHint.className = "muted";
-  sourceHint.textContent = "Tire uma foto ou escolha uma imagem nos arquivos do dispositivo.";
-  const cameraButton = document.createElement("button");
-  cameraButton.type = "button";
-  cameraButton.className = "btn primary";
-  cameraButton.textContent = "Tirar foto";
-  cameraButton.setAttribute("aria-label", "Tirar foto com a câmera do dispositivo");
-  sourceOptions.append(sourceHint, cameraButton);
-  input.before(sourceOptions);
-
-  let cameraRequested = false;
-  cameraButton.addEventListener("click", () => {
-    input.setAttribute("capture", "environment");
-    cameraRequested = true;
-    input.click();
-    cameraRequested = false;
+  const field = input.closest(".field");
+  const choose = document.createElement("button");
+  choose.type = "button";
+  choose.id = `${input.id}-choose`;
+  choose.className = "btn image-choose";
+  choose.innerHTML = `<span class="image-camera-icon" aria-hidden="true"></span> Incluir foto`;
+  choose.setAttribute("aria-label", "Incluir foto");
+  field.querySelectorAll("label[for]").forEach(label => {
+    if (label.htmlFor === input.id) label.htmlFor = choose.id;
   });
-  input.addEventListener("click", () => {
-    if (!cameraRequested) input.removeAttribute("capture");
+  input.classList.add("image-file-input");
+  input.setAttribute("aria-hidden", "true");
+  input.tabIndex = -1;
+  input.before(choose);
+  input.addEventListener("invalid", event => {
+    event.preventDefault();
+    choose.focus();
+    toast(input.validationMessage);
+  });
+
+  choose.addEventListener("click", () => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "image-dialog";
+    dialog.setAttribute("aria-labelledby", `${input.id}-source-title`);
+    dialog.innerHTML = `<h2 id="${esc(input.id)}-source-title">Incluir foto</h2>
+      <p class="muted">Como deseja adicionar a imagem?</p>
+      <div class="image-dialog-options">
+        <button type="button" class="btn" data-camera><span class="image-camera-icon" aria-hidden="true"></span> Usar câmera</button>
+        <button type="button" class="btn" data-files><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Escolher arquivo</button>
+      </div>
+      <button type="button" class="btn image-dialog-cancel" data-cancel>Cancelar</button>`;
+    field.append(dialog);
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (choose.isConnected) choose.focus();
+    });
+    dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    dialog.querySelector("[data-files]").addEventListener("click", () => {
+      dialog.close();
+      input.click();
+    });
+    dialog.querySelector("[data-camera]").addEventListener("click", () => {
+      dialog.close();
+      openImageCamera(input, choose);
+    });
+    dialog.showModal();
   });
 
   const preview = document.createElement("div");
@@ -283,6 +305,100 @@ export function attachImagePreview(input) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+function openImageCamera(input, choose) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "image-dialog image-camera-dialog";
+  dialog.setAttribute("aria-labelledby", `${input.id}-camera-title`);
+  dialog.innerHTML = `<h2 id="${esc(input.id)}-camera-title">Tirar foto</h2>
+    <p class="muted">Permita o acesso à câmera para registrar a imagem.</p>
+    <video autoplay playsinline muted aria-label="Prévia da câmera"></video>
+    <p class="image-camera-error" role="alert"></p>
+    <div class="image-camera-actions">
+      <button type="button" class="btn" data-cancel>Cancelar</button>
+      <button type="button" class="btn primary" data-capture disabled><span class="image-camera-icon" aria-hidden="true"></span> Capturar foto</button>
+    </div>`;
+  input.closest(".field").append(dialog);
+  const video = dialog.querySelector("video");
+  video.muted = true;
+  const capture = dialog.querySelector("[data-capture]");
+  const errorMessage = dialog.querySelector(".image-camera-error");
+  let stream;
+  let closed = false;
+  const observer = new MutationObserver(() => {
+    if (!input.isConnected) cleanup();
+  });
+  const cleanup = () => {
+    closed = true;
+    observer.disconnect();
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    dialog.remove();
+    if (choose.isConnected) choose.focus();
+  };
+  observer.observe(document.body, { childList: true, subtree: true });
+  dialog.addEventListener("close", cleanup);
+  dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+  video.addEventListener("loadedmetadata", () => { capture.disabled = false; });
+  capture.addEventListener("click", () => {
+    capture.disabled = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context || !canvas.width || !canvas.height) {
+      errorMessage.textContent = "Não foi possível capturar a imagem. Tente novamente.";
+      capture.disabled = false;
+      return;
+    }
+    context.drawImage(video, 0, 0);
+    canvas.toBlob(blob => {
+      if (closed) return;
+      if (!blob) {
+        errorMessage.textContent = "Não foi possível gerar a imagem. Tente novamente.";
+        capture.disabled = false;
+        return;
+      }
+      try {
+        const files = new DataTransfer();
+        files.items.add(new File([blob], `foto-${Date.now()}.jpg`, { type: "image/jpeg" }));
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        dialog.close();
+      } catch (error) {
+        console.error("Não foi possível anexar a foto:", error);
+        errorMessage.textContent = "Não foi possível anexar a foto. Tente escolher um arquivo.";
+        capture.disabled = false;
+      }
+    }, "image/jpeg", 0.9);
+  });
+  dialog.showModal();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    errorMessage.textContent = "Câmera indisponível. Use HTTPS ou localhost e verifique o suporte do navegador.";
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+    .then(cameraStream => {
+      if (closed || !input.isConnected) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream = cameraStream;
+      video.srcObject = stream;
+      video.play().catch(error => {
+        if (closed) return;
+        console.error("Não foi possível iniciar a prévia da câmera:", error);
+        errorMessage.textContent = "Não foi possível iniciar a prévia da câmera.";
+      });
+    })
+    .catch(error => {
+      if (closed) return;
+      console.error("Não foi possível acessar a câmera:", error);
+      errorMessage.textContent = error.name === "NotAllowedError"
+        ? "Acesso à câmera negado. Autorize a câmera nas configurações do navegador."
+        : "Não foi possível acessar a câmera. Verifique se ela está conectada e disponível.";
+    });
 }
 
 export async function aquariumOptions(orderBy = "nome") {

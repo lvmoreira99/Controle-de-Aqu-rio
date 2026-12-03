@@ -6,6 +6,7 @@
 - O `index.html` carrega Tailwind CSS, Font Awesome e Chart.js por CDN. O cliente Supabase v2 é importado por URL em `js/supabaseClient.js`. Reutilize essas dependências e o padrão existente; não adicione frameworks, bundlers ou pacotes sem autorização e explicação completa do objetivo e como será usado.
 - As telas e regras ficam em `js/modules/`; `js/app.js` coordena a aplicação e `js/modules/shared.js` concentra utilitários compartilhados. Preserve essa organização e atualize `sw.js` quando adicionar ou renomear arquivos incluídos no cache do PWA.
 - O backend e os dados usam Supabase: PostgreSQL, Auth, Storage, RLS, migrations SQL e, quando aplicável, Edge Functions em `supabase/functions/`. Se necessario também usa triggers.
+- Nunca entregue uma tarefa sem confirmar se todas as etapas, foram construidas e aplicadas.
 
 ## Supabase e banco de dados
 - O MCP `supabase-aquario` está configurado no workspace. Antes de escrever ou alterar queries, testes SQL ou migrations, consulte por MCP o schema, as colunas, as políticas de RLS e o estado atual do projeto. Não deduza nomes nem suponha que uma migration esteja aplicada.Consulte o MCP apenas quando a tarefa envolver banco de dados, queries ou Edge Functions, caso não envolva não o acione.

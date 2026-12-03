@@ -434,7 +434,7 @@ $function$;
 DO $seed$
 DECLARE
   u record;
-  g record;
+  gr record;
   g_id uuid;
   c_id uuid;
   item_nome text;
@@ -443,32 +443,32 @@ BEGIN
   FOR u IN SELECT id FROM public.profiles WHERE status_conta='ativo' LOOP
     PERFORM private.inicializar_catalogos_usuario(u.id);
 
-    FOR g IN
+    FOR gr IN
       SELECT DISTINCT grupo_item AS chave FROM public.itens
       WHERE user_id=u.id AND nullif(btrim(grupo_item),'') IS NOT NULL
     LOOP
       INSERT INTO public.grupos_itens(user_id,chave,nome,icone,permite_validade)
-      VALUES (u.id,g.chave,
-        CASE g.chave WHEN 'equipamentos' THEN 'Equipamentos' WHEN 'hardscape_substratos' THEN 'Hardscape e substratos'
+      VALUES (u.id,gr.chave,
+        CASE gr.chave WHEN 'equipamentos' THEN 'Equipamentos' WHEN 'hardscape_substratos' THEN 'Hardscape e substratos'
           WHEN 'midias_filtrantes' THEN 'Filtrantes' WHEN 'testes_medicao' THEN 'Testes e medição'
           WHEN 'quimicos_suplementos' THEN 'Químicos e condicionadores' WHEN 'alimentacao' THEN 'Alimentação'
-          WHEN 'ferramentas_manutencao' THEN 'Ferramentas e manutenção' ELSE g.chave END,
-        'fa-box',g.chave IN ('testes_medicao','quimicos_suplementos','alimentacao'))
+          WHEN 'ferramentas_manutencao' THEN 'Ferramentas e manutenção' ELSE gr.chave END,
+        'fa-box',gr.chave IN ('testes_medicao','quimicos_suplementos','alimentacao'))
       ON CONFLICT (user_id,chave) DO NOTHING;
     END LOOP;
 
-    FOR g IN
+    FOR gr IN
       SELECT DISTINCT grupo_item AS chave, categoria_item AS categoria
       FROM public.itens WHERE user_id=u.id
         AND nullif(btrim(grupo_item),'') IS NOT NULL AND nullif(btrim(categoria_item),'') IS NOT NULL
     LOOP
-      SELECT id INTO g_id FROM public.grupos_itens WHERE user_id=u.id AND chave=g.chave;
+      SELECT id INTO g_id FROM public.grupos_itens WHERE user_id=u.id AND chave=gr.chave;
       INSERT INTO public.categorias_itens(user_id,grupo_id,nome)
-      VALUES (u.id,g_id,btrim(g.categoria)) ON CONFLICT DO NOTHING;
+      VALUES (u.id,g_id,btrim(gr.categoria)) ON CONFLICT DO NOTHING;
       SELECT id INTO c_id FROM public.categorias_itens
-      WHERE user_id=u.id AND grupo_id=g_id AND lower(nome)=lower(btrim(g.categoria)) LIMIT 1;
+      WHERE user_id=u.id AND grupo_id=g_id AND lower(nome)=lower(btrim(gr.categoria)) LIMIT 1;
       FOR item_nome IN SELECT DISTINCT btrim(subcategoria_item) FROM public.itens
-        WHERE user_id=u.id AND grupo_item=g.chave AND lower(btrim(categoria_item))=lower(btrim(g.categoria))
+        WHERE user_id=u.id AND grupo_item=gr.chave AND lower(btrim(categoria_item))=lower(btrim(gr.categoria))
       LOOP
         INSERT INTO public.catalogo_itens(user_id,grupo_id,categoria_id,nome)
         VALUES (u.id,g_id,c_id,item_nome) ON CONFLICT DO NOTHING;
