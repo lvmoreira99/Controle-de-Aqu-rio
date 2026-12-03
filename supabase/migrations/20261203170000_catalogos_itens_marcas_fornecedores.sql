@@ -520,7 +520,9 @@ ALTER TABLE public.itens DROP CONSTRAINT itens_validade_consumivel_check;
 CREATE OR REPLACE FUNCTION private.validar_referencias_item_catalogo()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $function$
+DECLARE uid uuid := coalesce(NEW.user_id,auth.uid());
 BEGIN
+  IF uid IS NULL THEN RAISE EXCEPTION 'Autenticação obrigatória.'; END IF;
   IF NEW.grupo_catalogo_id IS NULL OR NEW.categoria_catalogo_id IS NULL OR NEW.item_catalogo_id IS NULL THEN
     RAISE EXCEPTION 'Selecione um grupo, uma categoria e um item do catálogo.';
   END IF;
@@ -528,14 +530,14 @@ BEGIN
     SELECT 1 FROM public.catalogo_itens i
     JOIN public.categorias_itens c ON c.id=i.categoria_id AND c.grupo_id=i.grupo_id AND c.user_id=i.user_id
     JOIN public.grupos_itens g ON g.id=i.grupo_id AND g.user_id=i.user_id
-    WHERE i.id=NEW.item_catalogo_id AND i.user_id=NEW.user_id
+    WHERE i.id=NEW.item_catalogo_id AND i.user_id=uid
       AND c.id=NEW.categoria_catalogo_id AND g.id=NEW.grupo_catalogo_id
   ) THEN RAISE EXCEPTION 'A combinação de grupo, categoria e item é inválida.'; END IF;
   IF NEW.marca_id IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.marcas WHERE id=NEW.marca_id AND user_id=NEW.user_id
+    SELECT 1 FROM public.marcas WHERE id=NEW.marca_id AND user_id=uid
   ) THEN RAISE EXCEPTION 'Marca não encontrada.'; END IF;
   IF NEW.data_validade IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.grupos_itens WHERE id=NEW.grupo_catalogo_id AND user_id=NEW.user_id AND permite_validade
+    SELECT 1 FROM public.grupos_itens WHERE id=NEW.grupo_catalogo_id AND user_id=uid AND permite_validade
   ) THEN RAISE EXCEPTION 'Este grupo não permite controle de validade.'; END IF;
   RETURN NEW;
 END
