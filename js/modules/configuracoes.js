@@ -132,7 +132,7 @@ export async function renderConfiguracoes() {
             const { error: signOutError } = await verificationClient.auth.signOut({ scope: "local" });
             if (signOutError) throw signOutError;
             if (data.user?.id !== state.user.id) throw new Error("Não foi possível confirmar a conta.");
-          };
+          }
           const attributes = hasPassword
             ? { password: newPassword, current_password: currentPassword }
             : { password: newPassword };
@@ -144,7 +144,7 @@ export async function renderConfiguracoes() {
         }).catch(() => {}).finally(() => { submit.disabled = false; });
       });
     });
-  }
+  };
 
   root.querySelector("#profile-form").onsubmit = event => {
     event.preventDefault();
