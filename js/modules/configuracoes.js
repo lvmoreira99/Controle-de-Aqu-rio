@@ -89,6 +89,7 @@ export async function renderConfiguracoes() {
       if (typeof result.data !== "boolean") throw new Error("Resposta inválida ao verificar a senha.");
     } catch (error) {
       console.error("Não foi possível verificar a senha da conta:", error);
+      passwordButton.disabled = true;
       passwordButton.textContent = "Senha indisponível";
       passwordStatus.textContent = "Não foi possível verificar a senha. Tente novamente mais tarde.";
       return;
@@ -128,6 +129,8 @@ export async function renderConfiguracoes() {
             });
             if (error?.code === "invalid_credentials") throw new Error("Senha atual incorreta.");
             if (error) throw error;
+            const { error: signOutError } = await verificationClient.auth.signOut({ scope: "local" });
+            if (signOutError) throw signOutError;
             if (data.user?.id !== state.user.id) throw new Error("Não foi possível confirmar a conta.");
           };
           const attributes = hasPassword

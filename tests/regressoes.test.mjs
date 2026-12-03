@@ -46,6 +46,7 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
     let hasPassword = initialPassword;
     let verificationError = null;
     let verificationCalls = 0;
+    let verificationSignOuts = 0;
     const updates = [];
     const messages = [];
     const elements = new Map();
@@ -84,6 +85,10 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
           verificationCalls++;
           assert.equal(values.password, "atual123");
           return { data: { user: { id: "usuario" } }, error: verificationError };
+        }, async signOut(options) {
+          assert.equal(options.scope, "local");
+          verificationSignOuts++;
+          return { error: null };
         } } })
       },
       "../app.js": {
@@ -108,6 +113,11 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
     assert.match(messages.at(-1), /não coincidem/);
     assert.equal(updates.length, 0);
     form.values.confirmar_senha = "nova123";
+    hasPassword = !initialPassword;
+    await send();
+    assert.match(messages.at(-1), /situação da senha mudou/);
+    assert.equal(updates.length, 0);
+    hasPassword = initialPassword;
     if (initialPassword) {
       verificationError = { code: "invalid_credentials" };
       await send();
@@ -117,6 +127,7 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
     }
     await send();
     assert.equal(verificationCalls, initialPassword ? 2 : 0);
+    assert.equal(verificationSignOuts, initialPassword ? 1 : 0);
     assert.equal(updates[0].password, "nova123");
     assert.equal(updates[0].current_password, initialPassword ? "atual123" : undefined);
     assert.equal(removed, true);
