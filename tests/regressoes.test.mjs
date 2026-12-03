@@ -103,6 +103,7 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
       FormData: class { constructor(f) { this.values = f.values; } get(name) { return this.values[name] ?? null; } }
     });
     await configuracoes.renderConfiguracoes();
+    assert.doesNotMatch(root.innerHTML, /<span>Conta<\/span>|value="ativo"/);
     const button = root.querySelector("#password-action");
     assert.equal(button.textContent, initialPassword ? "Trocar senha" : "Cadastrar senha");
     button.listeners.click();

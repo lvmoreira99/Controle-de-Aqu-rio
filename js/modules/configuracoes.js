@@ -58,7 +58,6 @@ export async function renderConfiguracoes() {
       <label class="field"><span>Nome</span><input name="nome" required maxlength="120" value="${esc(profile.nome)}"></label>
       <label class="field"><span>E-mail</span><input type="email" value="${esc(profile.email)}" readonly></label>
       <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="18" value="${esc(profile.telefone || "")}"></label>
-      <div class="field"><span>Conta</span><input value="${esc(profile.status_conta)}" readonly></div>
       <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
     </form></section>
     <section class="card section-card"><h2>Senha de acesso</h2>
