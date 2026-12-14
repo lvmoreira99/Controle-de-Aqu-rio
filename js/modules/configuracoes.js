@@ -2,6 +2,8 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
+const APP_VERSION = "v58";
+
 const tables = [
   "profiles",
   "user_settings",
@@ -72,7 +74,8 @@ export async function renderConfiguracoes() {
       <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
       <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
     <section class="card dangerzone section-card"><h2>Zona de perigo</h2><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
-      <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>`;
+      <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>
+    <section class="card section-card"><h2>Versão do app</h2><p>${APP_VERSION}</p></section>`;
 
   const phoneInput = root.querySelector('[name="telefone"]');
   phoneInput.addEventListener("input", () => maskPhone(phoneInput));

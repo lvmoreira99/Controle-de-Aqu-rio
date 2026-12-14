@@ -284,6 +284,10 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
       FormData: class { constructor(f) { this.values = f.values; } get(name) { return this.values[name] ?? null; } }
     });
     await configuracoes.renderConfiguracoes();
+    const swSource = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+    const cacheVersion = swSource.match(/const CACHE = "controle-aquario-(v\d+)";/);
+    assert.ok(cacheVersion);
+    assert.match(root.innerHTML, new RegExp(`Zona de perigo[\\s\\S]*Versão do app<\\/h2><p>${cacheVersion[1]}<\\/p>`));
     assert.doesNotMatch(root.innerHTML, /<span>Conta<\/span>|value="ativo"/);
     const button = root.querySelector("#password-action");
     assert.equal(button.textContent, initialPassword ? "Trocar senha" : "Cadastrar senha");

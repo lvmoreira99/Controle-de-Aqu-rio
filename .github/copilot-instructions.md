@@ -26,3 +26,4 @@
   `node --experimental-vm-modules --test tests\regressoes.test.mjs`
 - Os testes em `supabase/tests/` são scripts SQL; consulte o estado e o schema via MCP e só os execute em um ambiente apropriado, com as permissões e o escopo confirmados.
 - Os testes simulados de interface não substituem a validação real no navegador ou no Supabase. Informe claramente o que foi e não foi validado.
+- No arquivo configuracoes.js, tem um local chamado "Versão do app" que deve ser mantido atualizado conforme as alterações no projeto forem feitas. Certifique-se de incrementar a versão atualizada a cada mudança do código, e informar isso em todas as respostas que me der.
