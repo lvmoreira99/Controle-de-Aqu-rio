@@ -709,6 +709,29 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     addEventListener(name, callback) { this[name] = callback; }
   };
   elements.set("#aquarium-grid", grid);
+  const columnControl = () => ({
+    ...fakeElement(), attributes: {}, listeners: {}, hidden: false,
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    focus() {}, select() {}, contains() { return false; }
+  });
+  const columnOptions = ["1", "2", "3"].map(value => ({
+    ...columnControl(), id: `aquarium-columns-option-${value}`, dataset: { columns: value },
+    textContent: `${value} ${value === "1" ? "bloco" : "blocos"}`,
+    classList: { add() {}, remove() {} }, scrollIntoView() {}
+  }));
+  const columnInput = columnControl();
+  const columnPopup = columnControl();
+  const columnList = { ...columnControl(), querySelectorAll: () => columnOptions };
+  const columnPicker = { ...columnControl(), value: "", dispatchEvent(event) { this.onchange(event); } };
+  elements.set("#aquarium-columns", columnPicker);
+  elements.set("#aquarium-columns-input", columnInput);
+  elements.set("#aquarium-columns-options", columnList);
+  elements.set(".aquarium-columns-popup", columnPopup);
+  elements.set(".aquarium-columns-empty", columnControl());
+  elements.set(".aquarium-columns-toggle", columnControl());
+  elements.set(".aquarium-columns-combobox", columnControl());
   const root = {
     innerHTML: "",
     querySelector(selector) {
@@ -765,6 +788,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
       querySelectorAll: selector => selector === "[data-tab-link]" ? tabs : []
     };
   };
+  let savedColumns;
   const module = await loadModule("../js/modules/aquarios.js", {
     "../supabaseClient.js": { supabase, BUCKET: "", deleteMedia() {}, uploadMedia() {}, signedMediaUrl() {} },
     "../app.js": {
@@ -794,9 +818,29 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     }
   }, {
     document: { querySelector: () => root },
-    localStorage: { getItem: () => null, setItem() {} }
+    localStorage: { getItem: () => null, setItem(_key, value) { savedColumns = value; } },
+    Event: class { constructor(type) { this.type = type; } }
   });
   await module.renderAquarios();
+  assert.equal(columnInput.value, "3 blocos");
+  columnInput.listeners.focus();
+  columnInput.value = "2";
+  columnInput.listeners.input();
+  assert.equal(columnOptions[0].hidden, true);
+  assert.equal(columnOptions[1].hidden, false);
+  const columnKey = key => columnInput.listeners.keydown({ key, preventDefault() {}, stopPropagation() {} });
+  columnKey("ArrowDown");
+  assert.equal(columnInput.attributes["aria-activedescendant"], "aquarium-columns-option-2");
+  columnKey("Enter");
+  assert.equal(columnPicker.value, "2");
+  assert.equal(savedColumns, "2");
+  assert.equal(grid.dataset.columns, "2");
+  assert.equal(columnPopup.hidden, true);
+  columnInput.listeners.focus();
+  columnInput.value = "não existe";
+  columnInput.listeners.input();
+  columnKey("Escape");
+  assert.equal(columnInput.value, "2 blocos");
   assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
   assert.match(grid.innerHTML, /R\$ 7\.2/);
   assert.match(grid.innerHTML, /7\.20 kWh/);

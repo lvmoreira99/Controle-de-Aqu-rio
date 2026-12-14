@@ -12,11 +12,27 @@ export async function renderAquarios() {
     </div>
     <div class="aquarium-toolbar">
       <input class="search" id="aquarium-search" type="search" placeholder="Buscar aquários...">
-      <label class="layout-picker" for="aquarium-columns">Por linha
-        <select class="search" id="aquarium-columns" aria-label="Aquários por linha">
-          <option value="1">1 bloco</option><option value="2">2 blocos</option><option value="3">3 blocos</option>
-        </select>
-      </label>
+      <div class="layout-picker">
+        <label for="aquarium-columns-input">Por linha</label>
+        <div class="aquarium-columns-combobox">
+          <select id="aquarium-columns" hidden>
+          <option value="1">1 Bloco</option><option value="2">2 Blocos</option><option value="3">3 Blocos</option>
+          </select>
+          <div class="aquarium-columns-control">
+            <input id="aquarium-columns-input" type="text" role="combobox" aria-label="Aquários por linha"
+              aria-autocomplete="list" aria-expanded="false" aria-controls="aquarium-columns-options" autocomplete="off">
+            <button type="button" class="aquarium-columns-toggle" aria-label="Mostrar opções de aquários por linha" tabindex="-1"></button>
+          </div>
+          <div class="aquarium-columns-popup" hidden>
+            <div id="aquarium-columns-options" role="listbox" aria-label="Aquários por linha">
+              <button type="button" role="option" tabindex="-1" id="aquarium-columns-option-1" data-columns="1">1 Bloco</button>
+              <button type="button" role="option" tabindex="-1" id="aquarium-columns-option-2" data-columns="2">2 Blocos</button>
+              <button type="button" role="option" tabindex="-1" id="aquarium-columns-option-3" data-columns="3">3 Blocos</button>
+            </div>
+            <div class="aquarium-columns-empty" role="status" hidden>Nenhuma opção encontrada.</div>
+          </div>
+        </div>
+      </div>
     </div>
     <section class="aquarium-grid" id="aquarium-grid" aria-live="polite"><p class="empty">Carregando aquários...</p></section>`;
 
@@ -29,6 +45,97 @@ export async function renderAquarios() {
   let parameterLabels = new Map();
   const savedColumns = localStorage.getItem("aquarium-grid-columns");
   columnPicker.value = ["1", "2", "3"].includes(savedColumns) ? savedColumns : "3";
+  const columnCombo = root.querySelector(".aquarium-columns-combobox");
+  const columnInput = root.querySelector("#aquarium-columns-input");
+  const columnPopup = root.querySelector(".aquarium-columns-popup");
+  const columnList = root.querySelector("#aquarium-columns-options");
+  const columnEmpty = root.querySelector(".aquarium-columns-empty");
+  const columnToggle = root.querySelector(".aquarium-columns-toggle");
+  const columnOptions = [...columnList.querySelectorAll("[data-columns]")];
+  let visibleColumnOptions = columnOptions;
+  let activeColumn = -1;
+  const columnLabel = () => `${columnPicker.value} ${columnPicker.value === "1" ? "Bloco" : "Blocos"}`;
+  const closeColumns = () => {
+    columnPopup.hidden = true;
+    columnInput.value = columnLabel();
+    columnInput.setAttribute("aria-expanded", "false");
+    columnInput.removeAttribute("aria-activedescendant");
+    activeColumn = -1;
+  };
+  const showColumns = query => {
+    const term = query.trim().toLocaleLowerCase("pt-BR");
+    visibleColumnOptions = columnOptions.filter(option => {
+      const matches = option.textContent.toLocaleLowerCase("pt-BR").includes(term);
+      option.hidden = !matches;
+      option.classList.remove("is-active");
+      option.setAttribute("aria-selected", String(option.dataset.columns === columnPicker.value));
+      return matches;
+    });
+    activeColumn = -1;
+    columnEmpty.hidden = visibleColumnOptions.length > 0;
+    columnPopup.hidden = false;
+    columnInput.setAttribute("aria-expanded", "true");
+    columnInput.removeAttribute("aria-activedescendant");
+  };
+  const chooseColumns = option => {
+    const changed = columnPicker.value !== option.dataset.columns;
+    columnPicker.value = option.dataset.columns;
+    if (changed) columnPicker.dispatchEvent(new Event("change", { bubbles: true }));
+    columnInput.focus();
+    closeColumns();
+  };
+  columnInput.value = columnLabel();
+  columnInput.addEventListener("focus", () => {
+    showColumns("");
+    columnInput.select();
+  });
+  columnInput.addEventListener("click", () => {
+    if (columnPopup.hidden) showColumns("");
+  });
+  columnInput.addEventListener("input", () => showColumns(columnInput.value));
+  columnInput.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !columnPopup.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeColumns();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (columnPopup.hidden) showColumns("");
+      if (!visibleColumnOptions.length) return;
+      activeColumn = event.key === "ArrowDown"
+        ? Math.min(activeColumn + 1, visibleColumnOptions.length - 1)
+        : activeColumn < 0 ? visibleColumnOptions.length - 1 : Math.max(activeColumn - 1, 0);
+      columnOptions.forEach(option => option.classList.remove("is-active"));
+      const option = visibleColumnOptions[activeColumn];
+      option.classList.add("is-active");
+      columnInput.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && !columnPopup.hidden) {
+      event.preventDefault();
+      if (activeColumn >= 0) chooseColumns(visibleColumnOptions[activeColumn]);
+    } else if (event.key === "Tab") {
+      closeColumns();
+    }
+  });
+  columnToggle.addEventListener("click", () => {
+    if (columnPopup.hidden) {
+      columnInput.focus();
+      showColumns("");
+    } else {
+      columnInput.focus();
+      closeColumns();
+    }
+  });
+  columnList.addEventListener("mousedown", event => event.preventDefault());
+  columnList.addEventListener("click", event => {
+    const option = event.target.closest("[data-columns]");
+    if (option) chooseColumns(option);
+  });
+  columnCombo.addEventListener("focusout", () => {
+    window.setTimeout(() => {
+      if (!columnCombo.contains(document.activeElement)) closeColumns();
+    }, 0);
+  });
 
   const load = async () => {
     const [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult, parameters] = await Promise.all([

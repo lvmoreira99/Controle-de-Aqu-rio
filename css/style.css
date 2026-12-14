@@ -35,7 +35,20 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .toolbar[hidden]{display:none}
 .aquarium-toolbar>.search{flex:1}
 .layout-picker{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap}
-.layout-picker select{min-width:112px}
+.aquarium-columns-combobox{position:relative;width:140px;flex:none}
+.aquarium-columns-control{display:flex;align-items:center;background:#0d1921;border:1px solid #40535d;border-radius:8px}
+.aquarium-columns-control:focus-within{border-color:#8adbd1;box-shadow:0 0 0 2px #8adbd133}
+.aquarium-columns-control input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#edf5f6;padding:10px 0 10px 12px}
+.aquarium-columns-control input:focus-visible{outline:0}
+.aquarium-columns-toggle{position:relative;flex:none;width:36px;align-self:stretch;border:0;background:transparent;color:var(--muted)}
+.aquarium-columns-toggle::after{content:"";position:absolute;left:12px;top:calc(50% - 5px);width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+.aquarium-columns-popup{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:100%;padding:4px;background:#172630;border:1px solid #40535d;border-radius:8px;box-shadow:0 12px 30px #0008}
+.aquarium-columns-popup[hidden]{display:none}
+.aquarium-columns-popup [role="option"]{display:block;width:100%;padding:8px 10px;border:0;border-radius:5px;text-align:left;background:transparent;color:#edf5f6}
+.aquarium-columns-popup [role="option"][hidden]{display:none}
+.aquarium-columns-popup [role="option"]:hover,.aquarium-columns-popup [role="option"].is-active{background:#29414b}
+.aquarium-columns-popup [role="option"][aria-selected="true"]::after{content:"✓";float:right;color:#8adbd1}
+.aquarium-columns-empty{padding:8px;color:var(--muted);font-size:.8rem;white-space:normal}
 .aquarium-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .aquarium-grid[data-columns="1"]{grid-template-columns:1fr}
 .aquarium-grid[data-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
