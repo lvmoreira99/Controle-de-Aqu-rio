@@ -36,6 +36,8 @@ export async function fetchCatalogOptions(table) {
   return data || [];
 }
 
+let catalogSelectId = 0;
+
 // Envolve o select com seletor pesquisável e botão "+" centralizado verticalmente
 export function enhanceCatalogSelect(select, label) {
   const wrapper = document.createElement("div");
@@ -45,6 +47,7 @@ export function enhanceCatalogSelect(select, label) {
   picker.type = "button";
   picker.className = "select-picker";
   picker.setAttribute("aria-haspopup", "listbox");
+  picker.setAttribute("aria-expanded", "false");
   const panel = document.createElement("div");
   panel.className = "select-panel";
   panel.hidden = true;
@@ -61,6 +64,15 @@ export function enhanceCatalogSelect(select, label) {
 
   const search = panel.querySelector("input");
   const optionsBox = panel.querySelector(".select-options");
+  const listId = `catalog-options-${++catalogSelectId}`;
+  optionsBox.id = listId;
+  picker.setAttribute("aria-controls", listId);
+  search.setAttribute("role", "combobox");
+  search.setAttribute("aria-autocomplete", "list");
+  search.setAttribute("aria-controls", listId);
+  search.setAttribute("aria-expanded", "false");
+  let matches = [];
+  let active = -1;
   const sync = () => {
     const option = select.selectedOptions[0];
     picker.textContent = option?.textContent || "Selecione";
@@ -68,28 +80,65 @@ export function enhanceCatalogSelect(select, label) {
   };
   const renderOptions = () => {
     const query = normalizeSuggestion(search.value);
-    const matches = [...select.options].filter(option => normalizeSuggestion(option.textContent).includes(query));
+    matches = [...select.options].filter(option => !option.disabled && normalizeSuggestion(option.textContent).includes(query));
+    active = -1;
+    search.removeAttribute("aria-activedescendant");
     optionsBox.innerHTML = matches.length
-      ? matches.map(option => `<button type="button" role="option" data-value="${esc(option.value)}" aria-selected="${option.value === select.value}">${esc(option.textContent)}</button>`).join("")
+      ? matches.map((option, index) => `<button type="button" role="option" tabindex="-1" id="${listId}-${index}" data-value="${esc(option.value)}" aria-selected="${option.value === select.value}">${esc(option.textContent)}</button>`).join("")
       : `<div class="item-suggestions-empty">Nenhum resultado.</div>`;
   };
-  const close = () => { panel.hidden = true; picker.setAttribute("aria-expanded", "false"); };
+  const close = () => {
+    panel.hidden = true;
+    active = -1;
+    picker.setAttribute("aria-expanded", "false");
+    search.setAttribute("aria-expanded", "false");
+    search.removeAttribute("aria-activedescendant");
+  };
+  const choose = value => {
+    select.value = value;
+    close();
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    picker.focus();
+  };
   const open = () => {
     search.value = "";
     renderOptions();
     panel.hidden = false;
     picker.setAttribute("aria-expanded", "true");
+    search.setAttribute("aria-expanded", "true");
     search.focus();
   };
   picker.addEventListener("click", () => (panel.hidden ? open() : close()));
   search.addEventListener("input", renderOptions);
-  search.addEventListener("keydown", event => { if (event.key === "Escape") { event.stopPropagation(); close(); picker.focus(); } });
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      picker.focus();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!matches.length) return;
+      active = event.key === "ArrowDown"
+        ? Math.min(active + 1, matches.length - 1)
+        : active < 0 ? matches.length - 1 : Math.max(active - 1, 0);
+      optionsBox.querySelectorAll('[role="option"]').forEach((option, index) => {
+        option.classList.toggle("is-active", index === active);
+        if (index === active) option.scrollIntoView({ block: "nearest" });
+      });
+      search.setAttribute("aria-activedescendant", `${listId}-${active}`);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (active >= 0) choose(matches[active].value);
+    } else if (event.key === "Tab") {
+      close();
+    }
+  });
   optionsBox.addEventListener("click", event => {
     const choice = event.target.closest("[data-value]");
     if (!choice) return;
-    select.value = choice.dataset.value;
-    close();
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    choose(choice.dataset.value);
   });
   document.addEventListener("click", event => { if (!wrapper.isConnected) return; if (!wrapper.contains(event.target)) close(); });
 

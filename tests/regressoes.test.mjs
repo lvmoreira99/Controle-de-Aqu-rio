@@ -67,6 +67,89 @@ test("alternar filtros preserva valores e atualiza estado acessível e ícone", 
   assert.equal(panel.value, "filtro ativo");
 });
 
+test("seletor de catálogo permite pesquisar, escolher e cancelar pelo teclado", async () => {
+  const element = () => ({
+    attributes: {}, listeners: {}, children: [], classList: { add() {}, toggle() {} },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    addEventListener(name, callback) { this.listeners[name] = callback; },
+    append(...children) { this.children.push(...children); },
+    focus() { this.focused = true; }
+  });
+  const search = element();
+  const optionsBox = element();
+  optionsBox.querySelectorAll = () => [
+    { classList: { toggle() {} }, scrollIntoView() {} }
+  ];
+  const created = [];
+  const document = {
+    createElement() {
+      const item = element();
+      item.querySelector = selector => selector === "input" ? search : optionsBox;
+      created.push(item);
+      return item;
+    },
+    addEventListener() {}
+  };
+  class Select {
+    constructor() {
+      this.options = [
+        { value: "", textContent: "Selecione" },
+        { value: "a", textContent: "Água doce" },
+        { value: "b", textContent: "Água salgada", disabled: true }
+      ];
+      this._value = "";
+      this.classList = { add() {} };
+      this.listeners = {};
+    }
+    get value() { return this._value; }
+    set value(value) { this._value = value; }
+    get selectedOptions() { return this.options.filter(option => option.value === this.value); }
+    replaceWith() {}
+    addEventListener(name, callback) { this.listeners[name] = callback; }
+    dispatchEvent(event) { this.listeners[event.type]?.(event); this.lastEvent = event.type; }
+  }
+  const shared = await loadModule("../js/modules/shared.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { modal() {}, run() {}, state: {}, toast() {} }
+  }, {
+    document, HTMLSelectElement: Select,
+    Event: class { constructor(type) { this.type = type; } },
+    MutationObserver: class { observe() {} }
+  });
+  const select = new Select();
+  shared.enhanceCatalogSelect(select, "tipo");
+  const picker = created[1];
+  const panel = created[2];
+  picker.listeners.click();
+  search.value = "agua";
+  search.listeners.input();
+  assert.match(optionsBox.innerHTML, /Água doce/);
+  assert.doesNotMatch(optionsBox.innerHTML, /Água salgada/);
+  const key = name => search.listeners.keydown({ key: name, preventDefault() {}, stopPropagation() {} });
+  key("ArrowDown");
+  assert.match(search.attributes["aria-activedescendant"], /-0$/);
+  key("Enter");
+  assert.equal(select.value, "a");
+  assert.equal(select.lastEvent, "change");
+  assert.equal(panel.hidden, true);
+  assert.equal(picker.attributes["aria-expanded"], "false");
+  assert.equal(picker.focused, true);
+
+  picker.listeners.click();
+  search.value = "sem resultado";
+  search.listeners.input();
+  let prevented = false;
+  search.listeners.keydown({ key: "Enter", preventDefault() { prevented = true; }, stopPropagation() {} });
+  assert.equal(prevented, true);
+  assert.equal(panel.hidden, false);
+  assert.equal(select.value, "a");
+  key("Escape");
+  assert.equal(select.value, "a");
+  assert.equal(search.attributes["aria-expanded"], "false");
+  assert.equal(search.attributes["aria-activedescendant"], undefined);
+});
+
 test("campo de foto permite escolher arquivo ou capturar imagem e libera a câmera", async () => {
   const dialogs = [];
   const createElement = tag => ({

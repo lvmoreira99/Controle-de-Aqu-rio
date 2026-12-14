@@ -255,9 +255,15 @@ body:has(> .aquarium-details-modal){overflow:hidden}
   .brand{letter-spacing:-.025em}
   .navbtn{border-radius:8px;font-weight:600}
   .navbtn.active,.navbtn:hover{background:#20343e;color:#f5fafb}
-  .pagehead h1{letter-spacing:-.035em}
+  .pagehead h1{letter-spacing:-.035em;line-height:1.15}
+  .pagehead p{max-width:60ch;line-height:1.5}
   .eyebrow{letter-spacing:.1em}
   .card{background:var(--panel);border-color:var(--line);border-radius:12px;box-shadow:none}
+  .section-card,.routine-block{border-color:var(--line)}
+  .section-head h2,.section-card>h2{letter-spacing:-.02em}
+  .kpi{color:inherit}
+  .kpi strong{color:var(--cyan)}
+  .empty{color:var(--muted);line-height:1.5}
   .btn{min-height:40px;border-color:#40535d;background:#1a2a34;color:#edf5f6;border-radius:8px;font-weight:600}
   .btn:hover:not(:disabled){background:#263b46;border-color:#5a707b}
   .btn.primary{background:#8adbd1;border:1px solid #8adbd1;color:#102522}
@@ -269,20 +275,28 @@ body:has(> .aquarium-details-modal){overflow:hidden}
   .field label,.field>span{color:#c4d2d8}
   :is(button,input,select,textarea,summary,a):focus-visible{outline:2px solid #8adbd1;outline-offset:2px}
   .field :is(input,select,textarea):focus-visible,.select-picker:focus-visible{outline:2px solid #8adbd1;outline-offset:2px;border-color:#8adbd1}
-  .badge{font-weight:600}
+  .badge{font-weight:600;border:1px solid transparent}
   th,td{border-color:var(--line)}
+  th{font-size:.78rem;letter-spacing:.02em}
+  tbody tr:hover{background:#ffffff08}
+  .tablewrap{overscroll-behavior-x:contain}
   .modalback{background:#000b}
   .modal,.image-dialog{background:#14232c;border-color:#40535d;border-radius:12px;box-shadow:0 20px 60px #0007}
   .modalhead{gap:16px;margin-bottom:12px}
   .modalhead h2{margin:0;line-height:1.25}
+  .modalhead [data-close]{flex:none}
   .select-panel,.item-suggestions,.account-dropdown{background:#172630;border-color:#40535d;border-radius:8px;box-shadow:0 12px 30px #0008}
-  .select-options button:hover,.select-options button[aria-selected="true"],.item-suggestions [role="option"]:hover,.item-suggestions [aria-selected="true"],.account-menu-item:hover,.account-menu-item:focus-visible,.account-menu-item.active{background:#29414b}
+  .select-options button:hover,.select-options button.is-active,.select-options button[aria-selected="true"],.item-suggestions [role="option"]:hover,.item-suggestions [aria-selected="true"],.account-menu-item:hover,.account-menu-item:focus-visible,.account-menu-item.active{background:#29414b}
   .toast{background:#203b3a;border-color:#4b7771;border-radius:8px}
   main.auth-page{background:var(--bg)}
   .auth-card{background:var(--panel);border-color:var(--line);border-radius:12px;box-shadow:none}
   .auth-logo{background:#8adbd1;color:#102522;border-radius:9px}
   .auth-form .field input{background:#0d1921;border-color:#40535d}
   .auth-google{background:#1a2a34;border-color:#40535d}
+  .aquarium-cover,.fauna-card-cover{background:#19303b}
+  .aquarium-metrics>div,.routine-status-item,.routine-event-card,.fauna-record{background:#0d1921}
+  .fauna-grid .fauna-card:hover,.fauna-grid .fauna-card:focus-visible{border-color:#78d5bf}
+  .fauna-card-link{color:var(--teal)}
   .aquarium-details-modal .modal{background:#14232c;border-color:#40535d}
   .detail-stat-grid>div,.detail-observations{background:#1c303a}
   .detail-actions .btn{background:#1a2a34;border-color:#40535d}
@@ -290,6 +304,11 @@ body:has(> .aquarium-details-modal){overflow:hidden}
   .routine-type-toggle button.is-active{background:#8adbd1;border-color:#8adbd1;color:#102522}
   .routine-calendar-day.is-today,.routine-calendar-day.is-today:hover{background:#8adbd1;color:#102522}
   .routine-calendar-day.is-selected{outline-color:#8adbd1}
-  @media(max-width:700px){.bottom{background:#0b141bf5}}
+  @media(max-width:700px){
+    .bottom{background:#0b141bf5}
+    .pagehead{gap:12px}
+    .pagehead h1{margin-top:4px}
+    .section-card{padding:16px}
+  }
 }
 
