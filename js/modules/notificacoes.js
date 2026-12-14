@@ -1,5 +1,5 @@
 import { supabase } from "../supabaseClient.js";
-import { modal, state, toast } from "../app.js";
+import { modal, navigateToRoutine, state, toast } from "../app.js";
 import { dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 import { getAlertasRotinas } from "./rotinas.js";
 
@@ -126,7 +126,7 @@ function notificationCard(notification) {
 }
 
 function alertCard(alert) {
-  return `<a class="notification-item notification-alert" href="${alert.href}">
+  return `<a class="notification-item notification-alert" href="${esc(alert.href)}"${alert.type === "routine" ? ` data-routine-date="${esc(alert.date)}"` : ""}>
     <div><strong>${esc(alert.title)}</strong><p>${esc(alert.message)}</p><small>Aviso atual</small></div>
   </a>`;
 }
@@ -141,6 +141,16 @@ async function openNotificationCenter() {
       ${!data.alerts.length && !data.notifications.length ? `<p class="empty">Nenhuma notificação ou alerta no momento.</p>` : ""}
     </div>`;
   const container = modal("Notificações", body);
+  container.querySelectorAll(".notification-alert").forEach(link => {
+    link.addEventListener("click", event => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      container.remove();
+      if (link.dataset.routineDate) {
+        event.preventDefault();
+        navigateToRoutine(link.dataset.routineDate);
+      }
+    });
+  });
   container.querySelectorAll("[data-read]").forEach(button => {
     button.onclick = async () => {
       button.disabled = true;

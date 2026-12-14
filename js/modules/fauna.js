@@ -108,21 +108,25 @@ export async function renderFauna(initialAquariumId = "") {
       }
       return movements.some(move => move.grupo_id === group.id && move.status === status && (!aquariumId || move.aquario_origem_id === aquariumId)) ||
         legacy.some(row => row.grupo_id === group.id && row.status === status && (!aquariumId || row.aquario_id === aquariumId));
-    });
+    }).sort((a, b) => Number(groupTotal(a.id, aquariumId) === 0) - Number(groupTotal(b.id, aquariumId) === 0));
     const grid = root.querySelector("#fauna-cards");
-    grid.innerHTML = visibleGroups.map((group, index) => `<button type="button" class="card fauna-card" data-fauna-group="${index}">
+    grid.innerHTML = visibleGroups.map((group, index) => {
+      const total = groupTotal(group.id, aquariumId);
+      return `<button type="button" class="card fauna-card${total === 0 ? " fauna-card--historical" : ""}" data-fauna-group="${index}">
       <span class="fauna-card-cover">
         <i class="fa-solid ${categoryIcons[group.categoria_fauna] || "fa-fish"}" aria-hidden="true"></i>
         <img data-fauna-photo="${index}" alt="" loading="lazy" hidden>
+        ${total === 0 ? `<span class="fauna-card-status">Histórico</span>` : ""}
       </span>
       <span class="fauna-card-body">
         <span class="muted">${esc(categories.find(category => category.value === group.categoria_fauna)?.label || group.categoria_fauna)}</span>
         <strong>${esc(group.nome_popular)}</strong>
         ${group.especie_cientifica ? `<em>${esc(group.especie_cientifica)}</em>` : ""}
-        <span class="fauna-card-count"><strong>${groupTotal(group.id, aquariumId)}</strong> ${aquariumId ? "ativos neste aquário" : "ativos no total"}</span>
+        <span class="fauna-card-count">${total === 0 ? "Nenhum ativo" : `<strong>${total}</strong> ${aquariumId ? "ativos neste aquário" : "ativos no total"}`}</span>
         <span class="fauna-card-link">Ver detalhes <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
       </span>
-    </button>`).join("") || `<p class="empty">Nenhum registro de fauna ou flora encontrado.</p>`;
+    </button>`;
+    }).join("") || `<p class="empty">Nenhum registro de fauna ou flora encontrado.</p>`;
     await Promise.all(visibleGroups.map(async (group, index) => {
       if (!group.storage_path) return;
       const image = grid.querySelector(`[data-fauna-photo="${index}"]`);

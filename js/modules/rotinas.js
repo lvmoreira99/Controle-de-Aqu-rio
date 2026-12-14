@@ -50,6 +50,7 @@ async function loadRoutineAlerts(client, userId) {
     type: "routine",
     title: `${dateStatus(aquarium.proxima_tpa_prevista)} — TPA`,
     message: `${aquarium.nome} · ${dateBR(aquarium.proxima_tpa_prevista)}`,
+    date: aquarium.proxima_tpa_prevista,
     href: "#rotinas"
   }));
   for (const routine of routinesResult.data || []) {
@@ -58,6 +59,7 @@ async function loadRoutineAlerts(client, userId) {
       type: "routine",
       title: `${status} — ${routine.titulo}`,
       message: `Tarefa ${routine.tipo_rotina === "recorrente" ? "recorrente" : "pontual"} · ${dateBR(routine.data_referencia)}`,
+      date: routine.data_referencia,
       href: "#rotinas"
     });
   }
@@ -69,7 +71,7 @@ export async function getAlertasRotinas(client, userId) {
   return loadRoutineAlerts(client, userId);
 }
 
-export async function renderRotinas() {
+export async function renderRotinas(initialDate) {
   const root = document.querySelector("#view");
   const userId = state.user?.id;
   if (!userId) throw new Error("Faça login para visualizar suas rotinas.");
@@ -105,7 +107,7 @@ export async function renderRotinas() {
   let routines = [];
   let executions = [];
   let filterAquariumId = "";
-  let selectedDate = localDate();
+  let selectedDate = initialDate || localDate();
   let displayedMonth = new Date(`${selectedDate}T12:00:00`);
   const aquariumFilter = root.querySelector("#routine-aquarium-filter");
   const dayTitle = root.querySelector("#routine-day-title");

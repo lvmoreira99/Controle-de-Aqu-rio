@@ -39,6 +39,7 @@ const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
 
 export const state = { user: null, profile: null };
 let aquariumNavigation = null;
+let routineNavigationDate = null;
 
 export function toast(message) {
   const element = document.querySelector("#toast");
@@ -124,11 +125,25 @@ export function navigateToAquarium(tab, aquariumId) {
   location.hash = tab;
 }
 
+export function navigateToRoutine(date) {
+  routineNavigationDate = date;
+  if (location.hash === "#rotinas") {
+    renderShell("rotinas").catch(error => {
+      console.error(error);
+      toast(friendlyError(error));
+    });
+  } else {
+    location.hash = "rotinas";
+  }
+}
+
 async function renderShell(tab) {
   if (!renderers[tab]) tab = "aquarios";
   if (!state.user || sessionStorage.getItem(RECOVERY_SESSION_KEY) === state.user.id) return;
   const aquariumId = aquariumNavigation?.tab === tab ? aquariumNavigation.aquariumId : "";
   aquariumNavigation = null;
+  const routineDate = tab === "rotinas" ? routineNavigationDate : null;
+  routineNavigationDate = null;
   const renderNavigation = () => tabs.map(([id, label, icon]) =>
     `<button class="navbtn ${id === tab ? "active" : ""}" data-tab="${id}">
       <i class="${icon}"></i>${label}</button>`).join("");
@@ -167,7 +182,7 @@ async function renderShell(tab) {
     renderAuth();
   }).catch(() => {});
   initializeNotificationBell();
-  void run(() => renderers[tab](aquariumId)).catch(() => {});
+  void run(() => renderers[tab](tab === "rotinas" ? routineDate : aquariumId)).catch(() => {});
 }
 
 window.addEventListener("click", event => {

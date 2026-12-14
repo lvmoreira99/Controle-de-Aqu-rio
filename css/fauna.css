@@ -4,6 +4,11 @@
 .fauna-card:hover,.fauna-card:focus-visible{border-color:var(--cyan);transform:translateY(-2px)}
 .fauna-card-cover{height:150px;position:relative;display:grid;place-items:center;background:linear-gradient(140deg,#113448,#0b202e);color:#45849a;font-size:2.5rem}
 .fauna-card-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fauna-card--historical{background:#101d2a;border:1px dashed rgba(255,255,255,.15)}
+.fauna-card--historical .fauna-card-cover img{filter:grayscale(85%);opacity:.6;transition:filter .3s ease}
+@media(hover:hover){.fauna-card--historical:hover .fauna-card-cover img{filter:grayscale(30%)}}
+.fauna-card-status{position:absolute;top:10px;left:10px;z-index:1;padding:4px 8px;border-radius:99px;background:#0b1722d9;color:#aab8ca;font-size:.7rem;line-height:1}
+.fauna-card--historical .fauna-card-count{color:#64748b;font-weight:400}
 .fauna-card-body{display:grid;gap:7px;padding:17px}
 .fauna-card-body>strong{font:700 1.1rem Manrope;overflow-wrap:anywhere}
 .fauna-card-body em{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}

@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
@@ -553,6 +553,18 @@ test("navegação principal e menu de conta mantêm destinos e saída", async ()
     listeners.hashchange();
     assert.deepEqual(rendered.at(-1), { tab, aquariumId: "" });
   }
+  app.navigateToRoutine("2026-10-25");
+  assert.equal(location.hash, "rotinas");
+  location.hash = "#rotinas";
+  listeners.hashchange();
+  assert.deepEqual(rendered.at(-1), { tab: "rotinas", aquariumId: "2026-10-25" });
+  app.navigateToRoutine("2026-09-10");
+  assert.deepEqual(rendered.at(-1), { tab: "rotinas", aquariumId: "2026-09-10" });
+  location.hash = "#aquarios";
+  listeners.hashchange();
+  location.hash = "#rotinas";
+  listeners.hashchange();
+  assert.deepEqual(rendered.at(-1), { tab: "rotinas", aquariumId: null });
   await signout.onclick();
   assert.equal(signedOut, true);
   assert.equal(authShown, true);
@@ -600,6 +612,40 @@ test("alertas de rotinas incluem TPAs e tarefas vencidas ou previstas para hoje"
   assert.equal(alerts[0].title, "Atrasada há 1 dia — TPA");
   assert.equal(alerts[1].title, "Fazer hoje — Limpar filtro");
   assert.ok(alerts.every(alert => alert.href === "#rotinas" && alert.type === "routine"));
+  assert.equal(alerts[0].date, yesterdayString);
+  assert.equal(alerts[1].date, todayString);
+});
+
+test("rotinas seleciona a data solicitada e o mês correspondente", async () => {
+  const elements = new Map();
+  const root = {
+    innerHTML: "",
+    addEventListener() {},
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, fakeElement());
+      return elements.get(selector);
+    }
+  };
+  const supabase = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async order() { return { data: [], error: null }; }
+      };
+    }
+  };
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": { modal() {}, run() {}, state: { user: { id: "user" } }, toast() {} },
+    "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-12-14" }
+  }, { document: { querySelector: () => root } });
+  await module.renderRotinas("2026-10-25");
+  assert.equal(elements.get("#routine-day-title").textContent, "Eventos de 2026-10-25");
+  assert.match(elements.get("#routine-month-title").textContent, /outubro de 2026/i);
+  assert.match(elements.get("#routine-calendar-grid").innerHTML, /is-selected"\s+data-calendar-date="2026-10-25"/);
+  await module.renderRotinas();
+  assert.equal(elements.get("#routine-day-title").textContent, "Eventos de 2026-12-14");
 });
 
 test("financeiro filtra aquário e despesas pelo mês correto", async () => {
@@ -826,7 +872,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     Event: class { constructor(type) { this.type = type; } }
   });
   await module.renderAquarios();
-  assert.equal(columnInput.value, "3 blocos");
+  assert.equal(columnInput.value, "3 Blocos");
   columnInput.listeners.focus();
   columnInput.value = "2";
   columnInput.listeners.input();
@@ -844,7 +890,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   columnInput.value = "não existe";
   columnInput.listeners.input();
   columnKey("Escape");
-  assert.equal(columnInput.value, "2 blocos");
+  assert.equal(columnInput.value, "2 Blocos");
   assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
   assert.match(grid.innerHTML, /R\$ 7\.2/);
   assert.match(grid.innerHTML, /7\.20 kWh/);
@@ -1124,6 +1170,39 @@ test("fauna usa saldo agregado e apresenta aquários, entradas e movimentações
   assert.match(detail.innerHTML, /Origem: Azul/);
   assert.match(detail.innerHTML, /Destino: Verde/);
   assert.match(detail.innerHTML, /Histórico anterior/);
+
+  fixtures.fauna_grupos.unshift(
+    { id: "h", nome_popular: "Histórico", categoria_fauna: "peixe" },
+    { id: "outro", nome_popular: "Outro aquário", categoria_fauna: "peixe" }
+  );
+  fixtures.fauna_saldos.push({ grupo_id: "outro", aquario_id: "2", quantidade: 1 });
+  fixtures.fauna_movimentos.push(
+    { grupo_id: "h", aquario_origem_id: "1", status: "morto", tipo: "baixa", data_movimento: "2026-03-01", registrado_em: "2026-03-01" },
+    { grupo_id: "outro", aquario_origem_id: "1", tipo: "transferencia", data_movimento: "2026-03-01", registrado_em: "2026-03-01" }
+  );
+  await module.renderFauna();
+  assert.ok(grid.innerHTML.indexOf("Outro aquário") < grid.innerHTML.indexOf("Lambari"));
+  assert.ok(grid.innerHTML.indexOf("Lambari") < grid.innerHTML.indexOf("Histórico</strong>"));
+  assert.match(grid.innerHTML, /fauna-card--historical[\s\S]*fauna-card-status">Histórico[\s\S]*Nenhum ativo[\s\S]*Ver detalhes/);
+  assert.doesNotMatch(grid.innerHTML, />0<\/strong> ativos/);
+
+  elements.get("#fauna-aquarium").value = "1";
+  elements.get("#fauna-aquarium").onchange();
+  await latestRun;
+  assert.ok(grid.innerHTML.indexOf("Lambari") < grid.innerHTML.indexOf("Histórico</strong>"));
+  assert.ok(grid.innerHTML.indexOf("Histórico</strong>") < grid.innerHTML.indexOf("Outro aquário"));
+  assert.equal((grid.innerHTML.match(/fauna-card--historical/g) || []).length, 2);
+  grid.listeners.click({ target: { closest: () => ({ dataset: { faunaGroup: "1" } }) } });
+  await latestRun;
+  assert.match(detail.innerHTML, /Nenhum indivíduo ativo em aquários/);
+  await changeTab("movimentacoes");
+  assert.match(detail.innerHTML, /Baixa/);
+
+  elements.get("#fauna-status").value = "ativo";
+  elements.get("#fauna-status").onchange();
+  await latestRun;
+  assert.doesNotMatch(grid.innerHTML, /fauna-card--historical/);
+  assert.match(grid.innerHTML, /Lambari/);
 });
 
 test("seletor pesquisável mostra opções e mantém validação e identificador do aquário", async () => {
@@ -1355,13 +1434,23 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
   const bell = { ...fakeElement(), setAttribute() {} };
   const badge = fakeElement();
   let modalBody = "";
+  let removed = false;
+  let routineDate;
+  let links;
   const module = await loadModule("../js/modules/notificacoes.js", {
     "../supabaseClient.js": { supabase },
     "../app.js": {
-      modal(_title, body) { modalBody = body; return { querySelectorAll: () => [] }; },
+      modal(_title, body) {
+        modalBody = body;
+        removed = false;
+        links = [{ dataset: { routineDate: "2026-10-25" } }, { dataset: {} }];
+        links.forEach(link => { link.addEventListener = (_name, listener) => { link.click = listener; }; });
+        return { querySelectorAll: selector => selector === ".notification-alert" ? links : [], remove() { removed = true; } };
+      },
+      navigateToRoutine(date) { routineDate = date; },
       state: { user: { id: "user" } }, toast() {}
     },
-    "./rotinas.js": { getAlertasRotinas: async () => [] },
+    "./rotinas.js": { getAlertasRotinas: async () => [{ type: "routine", title: "Tarefa", message: "Vencida", date: "2026-10-25", href: "#rotinas" }] },
     "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26",
       fetchWaterParameters: async () => [{ chave: "cloro", nome: "Cloro do catálogo" }] }
   }, {
@@ -1372,13 +1461,24 @@ test("sininho mostra prazos vencidos de unidades sem alertar unidades descartada
   module.initializeNotificationBell();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
-  assert.equal(badge.textContent, "4");
+  assert.equal(badge.textContent, "5");
   await bell.onclick();
   assert.match(modalBody, /Manutenção vence hoje — Medidor \(M1\)/);
   assert.match(modalBody, /Calibração vencida — Medidor \(M1\)/);
   assert.match(modalBody, /Garantia vencida — Medidor \(M1\)/);
   assert.match(modalBody, /Cloro do catálogo: 1/);
   assert.doesNotMatch(modalBody, /M2|M3|M4/);
+  assert.match(modalBody, /href="#rotinas" data-routine-date="2026-10-25"/);
+  links[0].click({ button: 0, ctrlKey: true });
+  assert.equal(removed, false);
+  let prevented = false;
+  links[0].click({ button: 0, preventDefault() { prevented = true; } });
+  assert.equal(removed, true);
+  assert.equal(prevented, true);
+  assert.equal(routineDate, "2026-10-25");
+  await bell.onclick();
+  links[1].click({ button: 0, preventDefault() { throw new Error("Navegação padrão não deve ser cancelada"); } });
+  assert.equal(removed, true);
 });
 
 test("recuperação valida confirmação e atualiza senha antes de sair da tela", async () => {
