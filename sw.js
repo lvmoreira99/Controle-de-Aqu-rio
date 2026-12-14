@@ -1,4 +1,4 @@
-const CACHE = "controle-aquario-v53";
+const CACHE = "controle-aquario-v54";
 const SHELL = [
   "./",
   "./index.html",
