@@ -20,6 +20,33 @@ const monthDate = (year, month, day) => {
   return date.toISOString().slice(0, 10);
 };
 
+function occursOn(routine, date) {
+  if (date < routine.data_referencia || (routine.data_fim && date > routine.data_fim)) return false;
+  const frequency = Number(routine.frequencia_valor);
+  if (!Number.isInteger(frequency) || frequency < 1) return false;
+  if (routine.frequencia_unidade === "diaria" || routine.frequencia_unidade === "semanal") {
+    const interval = frequency * (routine.frequencia_unidade === "semanal" ? 7 : 1);
+    return dayDifference(routine.data_referencia, date) % interval === 0;
+  }
+  const [year, month, day] = date.split("-").map(Number);
+  const [startYear, startMonth, startDay] = routine.data_referencia.split("-").map(Number);
+  const months = (year - startYear) * 12 + month - startMonth;
+  const interval = frequency * (routine.frequencia_unidade === "anual" ? 12 : 1);
+  if (!["mensal", "anual"].includes(routine.frequencia_unidade) || months % interval !== 0) return false;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day === Math.min(startDay, lastDay);
+}
+
+function daysBetween(start, end) {
+  const result = [];
+  const date = new Date(`${start}T00:00:00Z`);
+  while (date.toISOString().slice(0, 10) <= end) {
+    result.push(date.toISOString().slice(0, 10));
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return result;
+}
+
 const dateStatus = (date, today = localDate()) => {
   if (date === today) return "Fazer hoje";
   const daysLate = dayDifference(date, today);
@@ -37,14 +64,17 @@ const formatDayMonth = date => date ? `${date.slice(8, 10)}/${date.slice(5, 7)}`
 
 async function loadRoutineAlerts(client, userId) {
   const today = localDate();
-  const [aquariumsResult, routinesResult] = await Promise.all([
+  const [aquariumsResult, routinesResult, executionsResult] = await Promise.all([
     client.from("aquarios").select("id,nome,proxima_tpa_prevista")
       .eq("user_id", userId).lte("proxima_tpa_prevista", today),
-    client.from("rotinas").select("id,titulo,aquario_id,tipo_rotina,data_referencia")
-      .eq("user_id", userId).eq("status", "pendente").lte("data_referencia", today)
+    client.from("rotinas").select("id,titulo,aquario_id,tipo_rotina,data_referencia,data_fim,frequencia_valor,frequencia_unidade")
+      .eq("user_id", userId).eq("status", "pendente").lte("data_referencia", today),
+    client.from("rotinas_historico_execucoes").select("rotina_id,data_prevista").eq("user_id", userId)
   ]);
   if (aquariumsResult.error) throw aquariumsResult.error;
   if (routinesResult.error) throw routinesResult.error;
+  if (executionsResult.error) throw executionsResult.error;
+  const completed = new Set((executionsResult.data || []).map(row => `${row.rotina_id}:${row.data_prevista}`));
 
   const alerts = (aquariumsResult.data || []).map(aquarium => ({
     type: "routine",
@@ -54,14 +84,20 @@ async function loadRoutineAlerts(client, userId) {
     href: "#rotinas"
   }));
   for (const routine of routinesResult.data || []) {
-    const status = routine.data_referencia === today ? "Fazer hoje" : dateStatus(routine.data_referencia, today);
-    alerts.push({
-      type: "routine",
-      title: `${status} — ${routine.titulo}`,
-      message: `Tarefa ${routine.tipo_rotina === "recorrente" ? "recorrente" : "pontual"} · ${dateBR(routine.data_referencia)}`,
-      date: routine.data_referencia,
-      href: "#rotinas"
-    });
+    const dates = routine.tipo_rotina === "recorrente"
+      ? daysBetween(routine.data_referencia, routine.data_fim && routine.data_fim < today ? routine.data_fim : today)
+        .filter(date => occursOn(routine, date) && !completed.has(`${routine.id}:${date}`))
+      : [routine.data_referencia];
+    for (const date of dates) {
+      const status = date === today ? "Fazer hoje" : dateStatus(date, today);
+      alerts.push({
+        type: "routine",
+        title: `${status} — ${routine.titulo}`,
+        message: `Tarefa ${routine.tipo_rotina === "recorrente" ? "recorrente" : "pontual"} · ${dateBR(date)}`,
+        date,
+        href: "#rotinas"
+      });
+    }
   }
   return alerts;
 }
@@ -120,7 +156,7 @@ export async function renderRotinas(initialDate) {
     const [aquariumsResult, routinesResult, executionsResult] = await Promise.all([
       supabase.from("aquarios").select("id,nome,litragem_bruta,status,proxima_tpa_prevista")
         .eq("user_id", userId).order("nome", { ascending: true }),
-      supabase.from("rotinas").select("id,user_id,aquario_id,tipo_rotina,titulo,percentual_agua_substituida,litros_substituidos,data_referencia,frequencia_valor,frequencia_unidade,status,data_conclusao,observacoes,created_at")
+      supabase.from("rotinas").select("id,user_id,aquario_id,tipo_rotina,titulo,percentual_agua_substituida,litros_substituidos,data_referencia,data_fim,frequencia_valor,frequencia_unidade,status,data_conclusao,observacoes,created_at")
         .eq("user_id", userId).order("data_referencia", { ascending: true }),
       supabase.from("rotinas_historico_execucoes").select("id,rotina_id,aquario_id,titulo_snapshot,data_prevista,data_conclusao")
         .eq("user_id", userId).order("data_conclusao", { ascending: true })
@@ -160,10 +196,19 @@ export async function renderRotinas(initialDate) {
       if (aquarium.proxima_tpa_prevista) dates.add(aquarium.proxima_tpa_prevista);
     }
     for (const routine of routines) {
-      if (matchesFilter(routine.aquario_id)) dates.add(routine.data_referencia);
+      if (!matchesFilter(routine.aquario_id)) continue;
+      if (routine.tipo_rotina === "recorrente" && routine.status === "pendente") {
+        const start = monthDate(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1);
+        const end = monthDate(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 0);
+        for (const date of daysBetween(start, end)) {
+          if (occursOn(routine, date)) dates.add(date);
+        }
+      } else {
+        dates.add(routine.data_referencia);
+      }
     }
     for (const execution of executions) {
-      if (matchesFilter(execution.aquario_id)) dates.add(execution.data_conclusao);
+      if (matchesFilter(execution.aquario_id)) dates.add(execution.data_prevista);
     }
     return dates;
   };
@@ -198,9 +243,11 @@ export async function renderRotinas(initialDate) {
     const effectiveTpas = routines.filter(row => row.tipo_rotina === "tpa" && row.data_referencia === selectedDate && matchesFilter(row.aquario_id));
     const forecasts = visibleAquariums().filter(aquarium => aquarium.proxima_tpa_prevista === selectedDate &&
       !effectiveTpas.some(row => row.aquario_id === aquarium.id));
-    const punctualAndRecurring = routines.filter(row => row.tipo_rotina !== "tpa" &&
-      row.data_referencia === selectedDate && matchesFilter(row.aquario_id));
-    const completedOccurrences = executions.filter(row => row.data_conclusao === selectedDate && matchesFilter(row.aquario_id));
+    const completedOccurrences = executions.filter(row => row.data_prevista === selectedDate && matchesFilter(row.aquario_id));
+    const punctualAndRecurring = routines.filter(row => matchesFilter(row.aquario_id) &&
+      (row.tipo_rotina === "pontual" && row.data_referencia === selectedDate ||
+        row.tipo_rotina === "recorrente" && row.status === "pendente" && occursOn(row, selectedDate) &&
+        !completedOccurrences.some(execution => execution.rotina_id === row.id)));
     const hasEvents = effectiveTpas.length || forecasts.length || punctualAndRecurring.length || completedOccurrences.length;
     if (!hasEvents) {
       events.innerHTML = `<p class="empty">Nenhum evento previsto</p>`;
@@ -249,11 +296,12 @@ export async function renderRotinas(initialDate) {
     return `<article class="routine-event-card${completed ? " is-completed" : ""}">
       <div class="routine-task-copy"><strong>${esc(name)}</strong>
         <small>${esc(aquariumName || "Geral / Todos os Aquários")}</small>
+        ${row.observacoes ? `<p>${esc(row.observacoes)}</p>` : ""}
         ${row.tipo_rotina === "recorrente" ? `<span class="routine-repeat-badge" title="Tarefa recorrente"><i class="fa-solid fa-rotate"></i> ${Number(row.frequencia_valor) || ""} ${esc(frequencyLabels[row.frequencia_unidade] || "")}</span>` : ""}
       </div>
       <div class="routine-event-actions">
         ${!completed && !historical ? `<button type="button" class="icon-btn" data-complete-routine="${esc(row.id)}" aria-label="Concluir ${esc(name)}" title="Concluir"><i class="fa-regular fa-circle-check"></i></button>` : ""}
-        <button type="button" class="icon-btn danger" data-delete-routine="${esc(row.id)}" aria-label="Excluir ${esc(name)}" title="Excluir"><i class="fa-solid fa-trash"></i></button>
+        <button type="button" class="icon-btn" data-view-task="${esc(row.id)}" aria-label="Visualizar ${esc(name)}" title="Visualizar"><span class="aquarium-icon routine-icon-view" aria-hidden="true"></span></button>
       </div>
     </article>`;
   }
@@ -327,12 +375,18 @@ export async function renderRotinas(initialDate) {
     updatePreview();
   };
 
-  const openTaskModal = ({ date = selectedDate } = {}) => {
+  const openTaskModal = ({ date = selectedDate, routine = null, mode = "create" } = {}) => {
+    const viewing = mode === "view";
+    const editing = mode === "edit";
     const content = `<form class="routine-modal-form" id="routine-task-form">
-      <div class="routine-type-toggle" role="group" aria-label="Tipo de tarefa">
+      ${routine ? `<div class="routine-task-header"><strong>Tarefa: ${routine.tipo_rotina === "recorrente" ? "Recorrente" : "Pontual"}</strong>
+        <div class="routine-task-header-actions">
+          ${viewing ? `<button type="button" class="icon-btn" data-edit-task aria-label="Editar tarefa" title="Editar"><span class="aquarium-icon aquarium-icon-edit" aria-hidden="true"></span></button>` : ""}
+          <button type="button" class="icon-btn danger" data-delete-task aria-label="Excluir tarefa" title="Excluir"><span class="aquarium-icon aquarium-icon-delete" aria-hidden="true"></span></button>
+        </div></div>` : `<div class="routine-type-toggle" role="group" aria-label="Tipo de tarefa">
         <button type="button" class="is-active" data-task-type="pontual" aria-pressed="true">Pontual</button>
         <button type="button" data-task-type="recorrente" aria-pressed="false">Recorrente</button>
-      </div>
+      </div>`}
       <label class="field"><span>Aquário</span><select name="aquario_id">
         <option value="">Geral / Todos os Aquários</option>${aquariums.map(aquarium =>
       `<option value="${esc(aquarium.id)}" ${aquarium.id === filterAquariumId ? "selected" : ""}>${esc(aquarium.nome)}</option>`).join("")}
@@ -341,7 +395,10 @@ export async function renderRotinas(initialDate) {
         <small class="muted"><span id="routine-title-count">0/100</span></small></label>
       <label class="field" data-task-date-field><span>Data</span><input name="pontual_date" type="date" value="${esc(date)}" required></label>
       <div class="routine-recurring-fields" data-recurring-fields hidden>
-        <label class="field"><span>Data de Início</span><input name="recurring_date" type="date" value="${esc(date)}" disabled></label>
+        <div class="routine-date-row">
+          <label class="field"><span>Data de Início</span><input name="recurring_date" type="date" value="${esc(date)}" disabled></label>
+          <label class="field"><span>Fim</span><input name="recurring_end" type="date" min="${esc(date)}" disabled></label>
+        </div>
         <div class="routine-frequency-row"><span>Repetir a cada:</span>
           <input name="frequencia_valor" type="number" min="1" max="365" value="1" required disabled aria-label="Número de repetições">
           <select name="frequencia_unidade" required disabled aria-label="Unidade de repetição">
@@ -350,18 +407,24 @@ export async function renderRotinas(initialDate) {
           </select>
         </div>
       </div>
-      <div class="form-actions"><button class="btn" type="button" data-close>Cancelar</button>
-        <button class="btn primary" type="submit">Salvar</button></div>
+      <label class="field"><span>Descrição</span><textarea name="descricao" maxlength="1000" rows="4"></textarea>
+        <small class="muted"><span id="routine-description-count">0/1000</span></small></label>
+      ${viewing ? "" : `<div class="form-actions"><button class="btn" type="button" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Salvar</button></div>`}
     </form>`;
-    const container = modal("Criar Tarefa", content);
+    const container = modal(viewing ? "Visualizando tarefa" : editing ? "Editando tarefa" : "Criar Tarefa", content);
     container.classList.add("routine-modalback");
     const form = container.querySelector("form");
-    let taskType = "pontual";
+    let taskType = routine?.tipo_rotina || "pontual";
     const recurringFields = form.querySelector("[data-recurring-fields]");
     const punctualDate = form.elements.namedItem("pontual_date");
     const recurringDate = form.elements.namedItem("recurring_date");
+    const recurringEnd = form.elements.namedItem("recurring_end");
     const frequencyValue = form.elements.namedItem("frequencia_valor");
     const frequencyUnit = form.elements.namedItem("frequencia_unidade");
+    const aquariumField = form.elements.namedItem("aquario_id");
+    const titleInput = form.elements.namedItem("titulo");
+    const descriptionInput = form.elements.namedItem("descricao");
     const setTaskType = type => {
       taskType = type;
       for (const button of form.querySelectorAll("[data-task-type]")) {
@@ -371,22 +434,59 @@ export async function renderRotinas(initialDate) {
       }
       recurringFields.hidden = type !== "recorrente";
       form.querySelector("[data-task-date-field]").hidden = type === "recorrente";
-      punctualDate.disabled = type !== "pontual";
+      punctualDate.disabled = viewing || type !== "pontual";
       punctualDate.required = type === "pontual";
-      recurringDate.disabled = type !== "recorrente";
+      recurringDate.disabled = viewing || type !== "recorrente";
       recurringDate.required = type === "recorrente";
-      frequencyValue.disabled = type !== "recorrente";
-      frequencyUnit.disabled = type !== "recorrente";
+      recurringEnd.disabled = viewing || type !== "recorrente";
+      frequencyValue.disabled = viewing || type !== "recorrente";
+      frequencyUnit.disabled = viewing || type !== "recorrente";
     };
     form.querySelectorAll("[data-task-type]").forEach(button => {
       button.addEventListener("click", () => setTaskType(button.dataset.taskType));
     });
-    const titleInput = form.elements.namedItem("titulo");
+    if (routine) {
+      aquariumField.value = routine.aquario_id || "";
+      titleInput.value = routine.titulo;
+      descriptionInput.value = routine.observacoes || "";
+      punctualDate.value = routine.data_referencia;
+      recurringDate.value = routine.data_referencia;
+      recurringEnd.value = routine.data_fim || "";
+      recurringEnd.min = routine.data_referencia;
+      frequencyValue.value = routine.frequencia_valor || 1;
+      frequencyUnit.value = routine.frequencia_unidade || "diaria";
+    }
+    aquariumField.disabled = viewing;
+    titleInput.disabled = viewing;
+    descriptionInput.disabled = viewing;
+    container.querySelector("#routine-title-count").textContent = `${titleInput.value.length}/100`;
+    container.querySelector("#routine-description-count").textContent = `${descriptionInput.value.length}/1000`;
     titleInput.addEventListener("input", () => {
       container.querySelector("#routine-title-count").textContent = `${titleInput.value.length}/100`;
     });
+    descriptionInput.addEventListener("input", () => {
+      container.querySelector("#routine-description-count").textContent = `${descriptionInput.value.length}/1000`;
+    });
+    recurringDate.addEventListener("change", () => { recurringEnd.min = recurringDate.value; });
+    container.querySelector("[data-edit-task]")?.addEventListener("click", () => {
+      if (!window.confirm("Editar esta tarefa alterará todos os eventos da série. Datas removidas da programação serão excluídas, inclusive as concluídas. Continuar?")) return;
+      container.remove();
+      openTaskModal({ routine, mode: "edit" });
+    });
+    container.querySelector("[data-delete-task]")?.addEventListener("click", () => {
+      if (!window.confirm("Esta ação não pode ser desfeita. Todos os eventos da série, inclusive os concluídos, serão excluídos. Continuar?")) return;
+      void run(async () => {
+        const { data, error } = await supabase.from("rotinas").delete().eq("id", routine.id).select("id");
+        if (error) throw error;
+        if (!data?.length) throw new Error("A tarefa não foi encontrada ou você não tem permissão para excluí-la.");
+        container.remove();
+        toast("Tarefa excluída.");
+        await refresh();
+      }).catch(() => {});
+    });
     form.addEventListener("submit", async event => {
       event.preventDefault();
+      if (viewing) return;
       if (!form.reportValidity()) return;
       const saveButton = form.querySelector('[type="submit"]');
       saveButton.disabled = true;
@@ -395,18 +495,31 @@ export async function renderRotinas(initialDate) {
         await run(async () => {
           const payload = {
             tipo_rotina: taskType,
-            aquario_id: form.elements.namedItem("aquario_id").value || null,
+            aquario_id: aquariumField.value || null,
             titulo: titleInput.value.trim(),
-            data_referencia: taskType === "pontual" ? punctualDate.value : recurringDate.value
+            data_referencia: taskType === "pontual" ? punctualDate.value : recurringDate.value,
+            observacoes: descriptionInput.value.trim() || null
           };
           if (taskType === "recorrente") {
             payload.frequencia_valor = Number(frequencyValue.value);
             payload.frequencia_unidade = frequencyUnit.value;
+            payload.data_fim = recurringEnd.value || null;
           }
-          const { error } = await supabase.from("rotinas").insert(payload);
+          const { error } = editing
+            ? await supabase.rpc("editar_rotina_tarefa", {
+              p_rotina_id: routine.id,
+              p_titulo: payload.titulo,
+              p_aquario_id: payload.aquario_id,
+              p_data_referencia: payload.data_referencia,
+              p_data_fim: payload.data_fim || null,
+              p_frequencia_valor: payload.frequencia_valor || null,
+              p_frequencia_unidade: payload.frequencia_unidade || null,
+              p_observacoes: payload.observacoes
+            })
+            : await supabase.from("rotinas").insert(payload);
           if (error) throw error;
           container.remove();
-          toast("Tarefa criada.");
+          toast(editing ? "Tarefa atualizada." : "Tarefa criada.");
           await refresh();
         });
       } catch {
@@ -418,7 +531,7 @@ export async function renderRotinas(initialDate) {
         }
       }
     });
-    setTaskType("pontual");
+    setTaskType(taskType);
   };
 
   const openQuickAdd = () => {
@@ -464,11 +577,19 @@ export async function renderRotinas(initialDate) {
       renderDayEvents();
     } else if (target.dataset.registerForecast) {
       openTpaModal({ aquariumId: target.dataset.registerForecast, date: selectedDate });
+    } else if (target.dataset.viewTask) {
+      const routine = routines.find(row => row.id === target.dataset.viewTask && row.tipo_rotina !== "tpa");
+      if (!routine) {
+        toast("Tarefa não encontrada.");
+        return;
+      }
+      openTaskModal({ routine, mode: "view" });
     } else if (target.dataset.completeRoutine) {
       void run(async () => {
         const { error } = await supabase.rpc("concluir_rotina_tarefa", {
           p_rotina_id: target.dataset.completeRoutine,
-          p_data_conclusao: localDate()
+          p_data_conclusao: localDate(),
+          p_data_prevista: selectedDate
         });
         if (error) throw error;
         toast("Tarefa concluída.");

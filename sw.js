@@ -1,4 +1,4 @@
-const CACHE = "controle-aquario-v60";
+const CACHE = "controle-aquario-v64";
 const SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const SHELL = [
   "./icons/icon.svg",
   "./icons/edit.svg",
   "./icons/delete.svg",
+  "./icons/view.svg",
   "./icons/camera.svg",
   "./icons/filter.svg",
   "./icons/filter-off.svg",

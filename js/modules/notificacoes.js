@@ -1,98 +1,27 @@
 import { supabase } from "../supabaseClient.js";
 import { modal, navigateToRoutine, state, toast } from "../app.js";
-import { dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
-import { getAlertasRotinas } from "./rotinas.js";
+import { dateBR, esc } from "./shared.js";
 
 let refreshTimer;
 let knownNotificationIds = new Set();
 let hasLoaded = false;
 let currentUserId;
 
-const labelAquarium = aquarium => aquarium?.nome || "Aquário removido";
+const cutoff = () => new Date(Date.now() - 7 * 86400000).toISOString();
 
-async function loadNotificationData() {
-  const [aquariumsResult, rangesResult, measuresResult, stockResult, unitsResult, notificationsResult, catalog, routineAlerts] = await Promise.all([
-    supabase.from("aquarios").select("id,nome,categoria_agua"),
-    supabase.from("faixas_ideais_parametros").select("aquario_id,parametro_chave,valor_min,valor_max,ativo").eq("ativo", true),
-    supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-    supabase.from("itens").select("id,subcategoria_item,quantidade_atual,quantidade_minima_alerta").eq("natureza_estoque", "consumivel").neq("status", "descartado"),
-    supabase.from("itens_unidades").select("id,item_id,identificacao,nome_item,status,garantia_ate,proxima_manutencao,instrumento,proxima_calibracao")
-      .not("item_id", "is", null).not("status", "in", "(descartado,desativado)"),
-    supabase.from("notificacoes").select("*").order("created_at", { ascending: false }).limit(50),
-    fetchWaterParameters(),
-    getAlertasRotinas(supabase, state.user.id)
-  ]);
-  for (const result of [aquariumsResult, rangesResult, measuresResult, stockResult, unitsResult, notificationsResult]) {
-    if (result.error) throw result.error;
+async function loadNotifications() {
+  const notifications = [];
+  const since = cutoff();
+  const pageSize = 200;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase.from("notificacoes")
+      .select("*").gte("created_at", since)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(start, start + pageSize - 1);
+    if (error) throw error;
+    notifications.push(...data);
+    if (data.length < pageSize) return notifications;
   }
-
-  const aquariums = aquariumsResult.data || [];
-  const parameterLabels = new Map(catalog.map(parameter => [parameter.chave, parameter.nome]));
-  const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
-  const rangesByAquarium = new Map();
-  for (const range of rangesResult.data || []) {
-    const ranges = rangesByAquarium.get(range.aquario_id) || [];
-    ranges.push(range);
-    rangesByAquarium.set(range.aquario_id, ranges);
-  }
-
-  const latestMeasurement = new Map();
-  for (const measurement of measuresResult.data || []) {
-    if (!latestMeasurement.has(measurement.aquario_id)) latestMeasurement.set(measurement.aquario_id, measurement);
-  }
-
-  const alerts = [];
-  for (const [aquariumId, measurement] of latestMeasurement) {
-    const outOfRange = (rangesByAquarium.get(aquariumId) || []).filter(range => {
-      if (measurement[range.parametro_chave] == null) return false;
-      const value = Number(measurement[range.parametro_chave]);
-      return Number.isFinite(value) && (value < Number(range.valor_min) || value > Number(range.valor_max));
-    });
-    if (outOfRange.length) {
-      alerts.push({
-        type: "parameter",
-        title: `Parâmetro fora da faixa — ${labelAquarium(aquariumById.get(aquariumId))}`,
-        message: outOfRange.map(range => `${parameterLabels.get(range.parametro_chave)}: ${measurement[range.parametro_chave]} (ideal ${range.valor_min}–${range.valor_max})`).join(" · "),
-        href: "#parametros"
-      });
-    }
-  }
-
-  for (const item of stockResult.data || []) {
-    if (Number(item.quantidade_atual) <= Number(item.quantidade_minima_alerta)) {
-      alerts.push({
-        type: "stock",
-        title: `Estoque baixo — ${item.subcategoria_item}`,
-        message: `${item.quantidade_atual} em estoque; mínimo de ${item.quantidade_minima_alerta}.`,
-        href: "#itens"
-      });
-    }
-  }
-
-  alerts.push(...routineAlerts);
-
-  const today = localDate();
-  for (const unit of unitsResult.data || []) {
-    const due = [
-      [unit.proxima_manutencao, "Manutenção"],
-      [unit.instrumento ? unit.proxima_calibracao : null, "Calibração"],
-      [unit.garantia_ate, "Garantia"]
-    ].filter(([date]) => date && date <= today);
-    for (const [date, label] of due) {
-      alerts.push({
-        type: "unit",
-        title: `${label} ${date === today ? "vence hoje" : "vencida"} — ${unit.nome_item} (${unit.identificacao})`,
-        message: `Data: ${dateBR(date)}.`,
-        href: "#itens"
-      });
-    }
-  }
-
-  return {
-    aquariums,
-    alerts,
-    notifications: notificationsResult.data || []
-  };
 }
 
 function updateBadge(count) {
@@ -105,69 +34,127 @@ function updateBadge(count) {
 }
 
 async function refreshBell({ showNewToast = true } = {}) {
-  const data = await loadNotificationData();
-  const unread = data.notifications.filter(notification => !notification.read_at);
-  const newNotifications = unread.filter(notification => !knownNotificationIds.has(notification.id));
-  if (hasLoaded && showNewToast && newNotifications.length) {
-    newNotifications.forEach(notification => toast(notification.mensagem));
+  const notifications = await loadNotifications();
+  const unread = notifications.filter(notification => !notification.read_at);
+  if (hasLoaded && showNewToast) {
+    unread.filter(notification => !knownNotificationIds.has(notification.id))
+      .forEach(notification => toast(notification.mensagem));
   }
-  data.notifications.forEach(notification => knownNotificationIds.add(notification.id));
+  notifications.forEach(notification => knownNotificationIds.add(notification.id));
   hasLoaded = true;
-  updateBadge(unread.length + data.alerts.length);
-  return data;
+  updateBadge(unread.length);
+  return notifications;
+}
+
+function notificationDestination(notification) {
+  if (notification.tipo === "rotina_prevista" && /^\d{4}-\d{2}-\d{2}$/.test(notification.metadata?.date || "")) {
+    return { href: "#rotinas", date: notification.metadata.date };
+  }
+  if (notification.tipo === "parametro_fora_faixa") return { href: "#parametros" };
+  if (["estoque_baixo", "unidade_prazo", "item_validade_proxima", "item_validade_hoje"].includes(notification.tipo)) {
+    return { href: "#itens" };
+  }
+  if (notification.tipo === "ciclagem_concluida") return { href: "#aquarios" };
+  return null;
 }
 
 function notificationCard(notification) {
+  const destination = notificationDestination(notification);
+  const icon = {
+    rotina_prevista: "fa-calendar-check",
+    parametro_fora_faixa: "fa-flask",
+    estoque_baixo: "fa-boxes-stacked",
+    unidade_prazo: "fa-wrench",
+    item_validade_proxima: "fa-box",
+    item_validade_hoje: "fa-box",
+    ciclagem_concluida: "fa-fish"
+  }[notification.tipo] || "fa-bell";
+  const text = `<strong>${esc(notification.titulo)}</strong><p>${esc(notification.mensagem)}</p>
+    <small>${dateBR(notification.created_at)}</small>`;
+  const content = destination
+    ? `<a class="notification-content" href="${destination.href}"${destination.date ? ` data-routine-date="${esc(destination.date)}"` : ""}>${text}</a>`
+    : `<div class="notification-content">${text}</div>`;
   return `<article class="notification-item ${notification.read_at ? "read" : "unread"}">
-    <div><strong>${esc(notification.titulo)}</strong><p>${esc(notification.mensagem)}</p>
-      <small>${dateBR(notification.created_at)}</small></div>
-    ${notification.read_at ? "" : `<button class="btn" data-read="${esc(notification.id)}">Marcar lida</button>`}
+    <span class="notification-icon" aria-hidden="true"><i class="fa-solid ${icon}"></i></span>
+    ${content}
+    <div class="notification-actions">
+      ${notification.read_at ? `<span class="notification-read">✓ Lida</span>` :
+    `<button type="button" class="btn notification-mark" data-read="${esc(notification.id)}">✓ Marcar como lida</button>`}
+      <button type="button" class="icon-btn danger" data-delete-notification="${esc(notification.id)}" aria-label="Excluir notificação" title="Excluir notificação"><i class="fa-solid fa-trash"></i></button>
+    </div>
   </article>`;
 }
 
-function alertCard(alert) {
-  return `<a class="notification-item notification-alert" href="${esc(alert.href)}"${alert.type === "routine" ? ` data-routine-date="${esc(alert.date)}"` : ""}>
-    <div><strong>${esc(alert.title)}</strong><p>${esc(alert.message)}</p><small>Aviso atual</small></div>
-  </a>`;
-}
-
 async function openNotificationCenter() {
-  const data = await refreshBell({ showNewToast: false });
-  const body = `<p class="muted">Avisos atuais de parâmetros, estoque e manutenção, além do histórico de alertas.</p>
-    <p class="muted">Os avisos são atualizados enquanto o aplicativo estiver aberto.</p>
-    <div class="notification-list">
-      ${data.alerts.map(alertCard).join("")}
-      ${data.notifications.map(notificationCard).join("")}
-      ${!data.alerts.length && !data.notifications.length ? `<p class="empty">Nenhuma notificação ou alerta no momento.</p>` : ""}
-    </div>`;
-  const container = modal("Notificações", body);
-  container.querySelectorAll(".notification-alert").forEach(link => {
-    link.addEventListener("click", event => {
+  let notifications = await refreshBell({ showNewToast: false });
+  let filter = "unread";
+  const container = modal("Notificações", `<div class="notification-center"></div>`);
+  const content = container.querySelector(".notification-center");
+
+  const render = () => {
+    const unread = notifications.filter(notification => !notification.read_at);
+    const read = notifications.filter(notification => notification.read_at);
+    const active = filter === "history" ? [] : filter === "all" ? notifications : unread;
+    const history = filter === "all" ? [] : read;
+    content.innerHTML = `<div class="notification-header">
+      <span class="notification-new">${unread.length} ${unread.length === 1 ? "nova" : "novas"}</span>
+      <button type="button" class="notification-mark-all" data-read-all ${unread.length ? "" : "disabled"}>✓ Marcar tudo como lido</button>
+    </div>
+    <div class="notification-tabs" role="group" aria-label="Filtrar notificações">
+      <button type="button" data-filter="unread" aria-pressed="${filter === "unread"}">Não lidas (${unread.length})</button>
+      <button type="button" data-filter="all" aria-pressed="${filter === "all"}">Todas</button>
+      <button type="button" data-filter="history" aria-pressed="${filter === "history"}">Histórico</button>
+    </div>
+    ${active.length ? `<div class="notification-list">${active.map(notificationCard).join("")}</div>` : ""}
+    ${history.length ? `<h3 class="notification-history-title">Histórico recente</h3><div class="notification-list">${history.map(notificationCard).join("")}</div>` : ""}
+    ${!active.length && !history.length ? `<p class="empty">Nenhuma notificação neste filtro.</p>` : ""}`;
+  };
+
+  content.addEventListener("click", async event => {
+    const filterButton = event.target.closest("[data-filter]");
+    if (filterButton) {
+      filter = filterButton.dataset.filter;
+      render();
+      return;
+    }
+    const link = event.target.closest(".notification-content[href]");
+    if (link) {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       container.remove();
       if (link.dataset.routineDate) {
         event.preventDefault();
         navigateToRoutine(link.dataset.routineDate);
       }
-    });
-  });
-  container.querySelectorAll("[data-read]").forEach(button => {
-    button.onclick = async () => {
-      button.disabled = true;
-      const { error } = await supabase.from("notificacoes")
-        .update({ read_at: new Date().toISOString() })
-        .eq("id", button.dataset.read);
-      if (error) {
-        console.error(error);
-        toast(error.message);
-        button.disabled = false;
-        return;
+      return;
+    }
+    const readButton = event.target.closest("[data-read]");
+    const deleteButton = event.target.closest("[data-delete-notification]");
+    const readAllButton = event.target.closest("[data-read-all]");
+    const button = readButton || deleteButton || readAllButton;
+    if (!button) return;
+    button.disabled = true;
+    try {
+      let result;
+      if (deleteButton) {
+        result = await supabase.from("notificacoes").delete().eq("id", deleteButton.dataset.deleteNotification).select("id");
+      } else {
+        let query = supabase.from("notificacoes").update({ read_at: new Date().toISOString() });
+        query = readButton ? query.eq("id", readButton.dataset.read) : query.is("read_at", null).gte("created_at", cutoff());
+        result = await (readButton ? query.select("id") : query);
       }
-      await refreshBell({ showNewToast: false });
-      await openNotificationCenter();
-      container.remove();
-    };
+      if (result.error) throw result.error;
+      if ((readButton || deleteButton) && !result.data?.length) {
+        throw new Error("Notificação não encontrada ou sem permissão.");
+      }
+      notifications = await refreshBell({ showNewToast: false });
+      render();
+    } catch (error) {
+      console.error(error);
+      toast(error.message || "Não foi possível atualizar a notificação.");
+      button.disabled = false;
+    }
   });
+  render();
 }
 
 export function initializeNotificationBell() {

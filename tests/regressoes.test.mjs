@@ -648,6 +648,216 @@ test("rotinas seleciona a data solicitada e o mês correspondente", async () => 
   assert.equal(elements.get("#routine-day-title").textContent, "Eventos de 2026-12-14");
 });
 
+test("recorrências projetam somente as datas válidas e concluem ocorrências independentes", async () => {
+  const elements = new Map();
+  const listeners = {};
+  const root = {
+    innerHTML: "",
+    addEventListener(name, callback) { listeners[name] = callback; },
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, fakeElement());
+      return elements.get(selector);
+    }
+  };
+  const routine = {
+    id: "r", tipo_rotina: "recorrente", titulo: "Limpar", aquario_id: null,
+    data_referencia: "2026-12-17", data_fim: "2026-12-30",
+    frequencia_valor: 1, frequencia_unidade: "diaria", status: "pendente",
+    observacoes: "<detalhe>"
+  };
+  const fixtures = {
+    aquarios: [],
+    rotinas: [routine],
+    rotinas_historico_execucoes: [{ rotina_id: "r", data_prevista: "2026-12-19", data_conclusao: "2026-12-17", titulo_snapshot: "Limpar", aquario_id: null }]
+  };
+  let completion;
+  const supabase = {
+    from(table) {
+      return { select() { return this; }, eq() { return this; }, async order() { return { data: fixtures[table], error: null }; } };
+    },
+    async rpc(_name, args) { completion = args; return { error: null }; }
+  };
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": { modal() {}, run: action => action(), state: { user: { id: "user" } }, toast() {} },
+    "./shared.js": { dateBR: value => value, esc: value => String(value).replaceAll("<", "&lt;").replaceAll(">", "&gt;"), localDate: () => "2026-12-17" }
+  }, { document: { querySelector: () => root } });
+  await module.renderRotinas("2026-12-18");
+  const calendar = elements.get("#routine-calendar-grid").innerHTML;
+  const marked = [...calendar.matchAll(/data-calendar-date="([^"]+)"[^>]*>[\s\S]*?routine-event-dot([^"]*)"/g)]
+    .filter(match => match[2].includes("has-event")).map(match => match[1]);
+  assert.equal(marked.length, 14);
+  assert.equal(marked[0], "2026-12-17");
+  assert.equal(marked.at(-1), "2026-12-30");
+  assert.match(elements.get("#routine-day-events").innerHTML, /&lt;detalhe&gt;/);
+  listeners.click({ target: { closest: () => ({ dataset: { completeRoutine: "r" } }) } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(completion.p_data_prevista, "2026-12-18");
+  assert.equal(completion.p_data_conclusao, "2026-12-17");
+  listeners.click({ target: { closest: () => ({ dataset: { calendarDate: "2026-12-19" } }) } });
+  assert.match(elements.get("#routine-day-events").innerHTML, /Concluídas/);
+  assert.match(elements.get("#routine-day-events").innerHTML, /data-view-task="r"/);
+  assert.doesNotMatch(elements.get("#routine-day-events").innerHTML, /data-delete-routine/);
+  assert.doesNotMatch(elements.get("#routine-day-events").innerHTML, /data-complete-routine/);
+  listeners.click({ target: { closest: () => ({ dataset: { calendarDate: "2026-12-31" } }) } });
+  assert.match(elements.get("#routine-day-events").innerHTML, /Nenhum evento previsto/);
+});
+
+test("visualizar, editar e excluir tarefa preservam tipo e exigem confirmação", async () => {
+  const elements = new Map();
+  const listeners = {};
+  const root = {
+    innerHTML: "",
+    addEventListener(name, callback) { listeners[name] = callback; },
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, fakeElement());
+      return elements.get(selector);
+    }
+  };
+  const routine = {
+    id: "r", tipo_rotina: "recorrente", titulo: "Filtro", aquario_id: null,
+    data_referencia: "2026-12-17", data_fim: "2026-12-30", frequencia_valor: 2,
+    frequencia_unidade: "diaria", status: "pendente", observacoes: "Detalhes"
+  };
+  let rpcCall;
+  let deletedId;
+  let confirmation = true;
+  const supabase = {
+    from(table) {
+      return { deleting: false, delete() { this.deleting = true; return this; },
+        select() { return this.deleting ? Promise.resolve({ data: [{ id: deletedId }], error: null }) : this; },
+        eq(_column, value) { if (this.deleting) deletedId = value; return this; },
+        async order() { return { data: table === "rotinas" ? [routine] : [], error: null }; } };
+    },
+    async rpc(name, args) { rpcCall = { name, args }; return { error: null }; }
+  };
+  const modals = [];
+  function modal(title, html) {
+    const fields = Object.fromEntries(["aquario_id", "titulo", "descricao", "pontual_date", "recurring_date",
+      "recurring_end", "frequencia_valor", "frequencia_unidade"].map(name => [name, {
+      value: "", addEventListener() {}
+    }]));
+    const save = { isConnected: true };
+    const handlers = {};
+    const form = {
+      elements: { namedItem: name => fields[name] },
+      querySelector: selector => selector === '[type="submit"]' ? save : {},
+      querySelectorAll: () => [],
+      addEventListener: (name, callback) => { handlers[name] = callback; },
+      reportValidity: () => true
+    };
+    const buttons = {};
+    const counters = {};
+    const container = {
+      classList: { add() {} }, remove() { this.removed = true; },
+      querySelector(selector) {
+        if (selector === "form") return form;
+        if (selector.startsWith("#")) return counters[selector] ||= {};
+        if (!html.includes(selector.slice(1, -1))) return null;
+        return buttons[selector] ||= { addEventListener(name, callback) { this[name] = callback; } };
+      }
+    };
+    modals.push({ title, html, fields, buttons, handlers, container });
+    return container;
+  }
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": { modal, run: action => action(), state: { user: { id: "user" } }, toast() {} },
+    "./shared.js": { dateBR: value => value, esc: String, localDate: () => "2026-12-17" }
+  }, { document: { querySelector: () => root }, window: { confirm: () => confirmation } });
+  await module.renderRotinas();
+  listeners.click({ target: { closest: () => ({ dataset: { viewTask: "r" } }) } });
+  const view = modals[0];
+  assert.equal(view.title, "Visualizando tarefa");
+  assert.match(view.html, /Tarefa: Recorrente/);
+  assert.doesNotMatch(view.html, /class="form-actions"/);
+  assert.equal(view.fields.titulo.value, "Filtro");
+  assert.equal(view.fields.descricao.value, "Detalhes");
+  assert.equal(view.fields.recurring_end.value, "2026-12-30");
+  assert.ok(Object.values(view.fields).every(field => field.disabled));
+  view.buttons["[data-edit-task]"].click();
+  const edit = modals[1];
+  assert.equal(edit.title, "Editando tarefa");
+  assert.doesNotMatch(edit.html, /data-task-type=/);
+  edit.fields.titulo.value = "Novo nome";
+  await edit.handlers.submit({ preventDefault() {} });
+  assert.equal(rpcCall.name, "editar_rotina_tarefa");
+  assert.equal(rpcCall.args.p_rotina_id, "r");
+  assert.equal(rpcCall.args.p_titulo, "Novo nome");
+  assert.equal(rpcCall.args.p_frequencia_valor, 2);
+  assert.equal(rpcCall.args.p_data_fim, "2026-12-30");
+  assert.equal(edit.container.removed, true);
+  listeners.click({ target: { closest: () => ({ dataset: { viewTask: "r" } }) } });
+  const secondView = modals[2];
+  confirmation = false;
+  secondView.buttons["[data-delete-task]"].click();
+  assert.equal(deletedId, undefined);
+  confirmation = true;
+  secondView.buttons["[data-delete-task]"].click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(deletedId, "r");
+  assert.equal(secondView.container.removed, true);
+});
+
+test("alertas recorrentes excluem ocorrências concluídas e respeitam o limite final", async () => {
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { modal() {}, run() {}, state: {}, toast() {} },
+    "./shared.js": { dateBR: value => value, esc: String, localDate: () => "2026-12-21" }
+  });
+  const fixtures = {
+    aquarios: [],
+    rotinas: [{ id: "r", titulo: "Filtro", tipo_rotina: "recorrente", data_referencia: "2026-12-17",
+      data_fim: "2026-12-20", frequencia_valor: 1, frequencia_unidade: "diaria" }],
+    rotinas_historico_execucoes: [{ rotina_id: "r", data_prevista: "2026-12-19" }]
+  };
+  const client = {
+    from(table) {
+      return {
+        select() { return this; }, eq() { return this; }, lte() { return this; },
+        then(resolve) { resolve({ data: fixtures[table], error: null }); }
+      };
+    }
+  };
+  const alerts = await module.getAlertasRotinas(client, "user");
+  assert.deepEqual(Array.from(alerts, alert => alert.date), ["2026-12-17", "2026-12-18", "2026-12-20"]);
+});
+
+test("recorrências mensal e anual respeitam fins de mês e frequência", async () => {
+  const elements = new Map();
+  const root = {
+    innerHTML: "",
+    addEventListener() {},
+    querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, fakeElement());
+      return elements.get(selector);
+    }
+  };
+  const fixtures = {
+    aquarios: [], rotinas_historico_execucoes: [],
+    rotinas: [
+      { id: "m", tipo_rotina: "recorrente", titulo: "Mensal", status: "pendente",
+        data_referencia: "2026-01-31", data_fim: null, frequencia_valor: 1, frequencia_unidade: "mensal" },
+      { id: "a", tipo_rotina: "recorrente", titulo: "Anual", status: "pendente",
+        data_referencia: "2024-02-29", data_fim: null, frequencia_valor: 1, frequencia_unidade: "anual" }
+    ]
+  };
+  const supabase = { from(table) {
+    return { select() { return this; }, eq() { return this; }, async order() { return { data: fixtures[table], error: null }; } };
+  } };
+  const module = await loadModule("../js/modules/rotinas.js", {
+    "../supabaseClient.js": { supabase },
+    "../app.js": { modal() {}, run() {}, state: { user: { id: "user" } }, toast() {} },
+    "./shared.js": { dateBR: value => value, esc: String, localDate: () => "2026-02-28" }
+  }, { document: { querySelector: () => root } });
+  await module.renderRotinas("2026-02-28");
+  assert.match(elements.get("#routine-day-events").innerHTML, /Mensal/);
+  assert.match(elements.get("#routine-day-events").innerHTML, /Anual/);
+  await module.renderRotinas("2026-03-31");
+  assert.match(elements.get("#routine-day-events").innerHTML, /Mensal/);
+  assert.doesNotMatch(elements.get("#routine-day-events").innerHTML, /Anual/);
+});
+
 test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   const elements = new Map();
   const root = {
@@ -1391,93 +1601,85 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   assert.doesNotMatch(elements.get("#item-rows").innerHTML, /Cilindro/);
 });
 
-test("sininho mostra prazos vencidos de unidades sem alertar unidades descartadas", async () => {
-  const fixtures = {
-    aquarios: [{ id: "a", nome: "Tanque" }],
-    faixas_ideais_parametros: [{ aquario_id: "a", parametro_chave: "cloro", valor_min: 0, valor_max: 0.5, ativo: true }],
-    parametros_agua: [{ aquario_id: "a", cloro: 1 }], itens: [],
-    notificacoes: [],
-    itens_unidades: [
-      { item_id: "i", nome_item: "Medidor", identificacao: "M1", status: "ativo", instrumento: true,
-        garantia_ate: "2026-11-25", proxima_manutencao: "2026-11-26", proxima_calibracao: "2026-11-20" },
-      { item_id: "i", nome_item: "Outro", identificacao: "M2", status: "ativo", instrumento: false,
-        proxima_calibracao: "2026-11-20", proxima_manutencao: "2026-12-01" },
-      { item_id: "i", nome_item: "Descartado", identificacao: "M3", status: "descartado",
-        proxima_manutencao: "2026-11-20" },
-      { item_id: null, nome_item: "Excluído", identificacao: "M4", status: "ativo",
-        proxima_manutencao: "2026-11-20" }
-    ]
-  };
-  const requestedTables = [];
+test("central de notificações contabiliza, marca e exclui sem incluir avisos expirados", async () => {
+  const recent = new Date().toISOString();
+  const old = new Date(Date.now() - 8 * 86400000).toISOString();
+  const rows = [
+    { id: "1", tipo: "rotina_prevista", titulo: "Tarefa", mensagem: "Hoje", metadata: { date: "2026-12-17" }, created_at: recent, read_at: null },
+    { id: "2", tipo: "estoque_baixo", titulo: "Estoque", mensagem: "Baixo", created_at: recent, read_at: null },
+    { id: "3", tipo: "estoque_baixo", titulo: "Antiga", mensagem: "Expirada", created_at: old, read_at: null }
+  ];
   const supabase = {
     from(table) {
-      requestedTables.push(table);
+      assert.equal(table, "notificacoes");
       const filters = [];
-      return {
+      let action = "select";
+      let payload;
+      let start = 0;
+      let end = Infinity;
+      const query = {
         select() { return this; },
-        order() { return this; },
-        limit() { return this; },
+        update(value) { action = "update"; payload = value; return this; },
+        delete() { action = "delete"; return this; },
+        gte(key, value) { filters.push(row => row[key] >= value); return this; },
         eq(key, value) { filters.push(row => row[key] === value); return this; },
-        neq(key, value) { filters.push(row => row[key] !== value); return this; },
-        lte(key, value) { filters.push(row => row[key] <= value); return this; },
-        not(key, operator, value) {
-          if (operator === "is") filters.push(row => row[key] !== value);
-          if (operator === "in") filters.push(row => !value.slice(1, -1).split(",").includes(row[key]));
-          return this;
-        },
+        is(key, value) { filters.push(row => row[key] === value); return this; },
+        order() { return this; },
+        range(first, last) { start = first; end = last; return this; },
         then(resolve, reject) {
-          return Promise.resolve({ data: fixtures[table].filter(row => filters.every(filter => filter(row))), error: null }).then(resolve, reject);
+          const matching = rows.filter(row => filters.every(filter => filter(row)));
+          if (action === "update") matching.forEach(row => Object.assign(row, payload));
+          if (action === "delete") matching.forEach(row => rows.splice(rows.indexOf(row), 1));
+          return Promise.resolve({ data: matching.slice(start, end + 1), error: null }).then(resolve, reject);
         }
       };
+      return query;
     }
   };
   const bell = { ...fakeElement(), setAttribute() {} };
   const badge = fakeElement();
-  let modalBody = "";
+  const content = { innerHTML: "", addEventListener(_name, listener) { this.click = listener; } };
   let removed = false;
   let routineDate;
-  let links;
   const module = await loadModule("../js/modules/notificacoes.js", {
     "../supabaseClient.js": { supabase },
     "../app.js": {
-      modal(_title, body) {
-        modalBody = body;
-        removed = false;
-        links = [{ dataset: { routineDate: "2026-10-25" } }, { dataset: {} }];
-        links.forEach(link => { link.addEventListener = (_name, listener) => { link.click = listener; }; });
-        return { querySelectorAll: selector => selector === ".notification-alert" ? links : [], remove() { removed = true; } };
-      },
+      modal() { return { querySelector: () => content, remove() { removed = true; } }; },
       navigateToRoutine(date) { routineDate = date; },
       state: { user: { id: "user" } }, toast() {}
     },
-    "./rotinas.js": { getAlertasRotinas: async () => [{ type: "routine", title: "Tarefa", message: "Vencida", date: "2026-10-25", href: "#rotinas" }] },
-    "./shared.js": { dateBR: value => value, esc: value => String(value), localDate: () => "2026-11-26",
-      fetchWaterParameters: async () => [{ chave: "cloro", nome: "Cloro do catálogo" }] }
+    "./shared.js": { dateBR: value => value, esc: value => String(value) }
   }, {
     document: { querySelector: selector => selector === "#notification-bell" ? bell : badge },
-    window: { setInterval: () => 1 },
-    clearInterval() {}
+    window: { setInterval: () => 1 }, clearInterval() {}
   });
   module.initializeNotificationBell();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
-  assert.equal(badge.textContent, "5");
+  assert.equal(badge.textContent, "2");
   await bell.onclick();
-  assert.match(modalBody, /Manutenção vence hoje — Medidor \(M1\)/);
-  assert.match(modalBody, /Calibração vencida — Medidor \(M1\)/);
-  assert.match(modalBody, /Garantia vencida — Medidor \(M1\)/);
-  assert.match(modalBody, /Cloro do catálogo: 1/);
-  assert.doesNotMatch(modalBody, /M2|M3|M4/);
-  assert.match(modalBody, /href="#rotinas" data-routine-date="2026-10-25"/);
-  links[0].click({ button: 0, ctrlKey: true });
-  assert.equal(removed, false);
-  let prevented = false;
-  links[0].click({ button: 0, preventDefault() { prevented = true; } });
-  assert.equal(removed, true);
-  assert.equal(prevented, true);
-  assert.equal(routineDate, "2026-10-25");
-  await bell.onclick();
-  links[1].click({ button: 0, preventDefault() { throw new Error("Navegação padrão não deve ser cancelada"); } });
+  assert.match(content.innerHTML, /data-routine-date="2026-12-17"/);
+  assert.doesNotMatch(content.innerHTML, /Antiga/);
+  const click = async (selector, element) => content.click({
+    button: 0, target: { closest: current => current === selector ? element : null }, preventDefault() {}
+  });
+  await click("[data-read]", { dataset: { read: "1" } });
+  assert.equal(badge.textContent, "1");
+  assert.ok(rows[0].read_at);
+  assert.match(content.innerHTML, /Histórico recente/);
+  rows.push({ id: "4", tipo: "estoque_baixo", titulo: "Outro aviso", mensagem: "Baixo", created_at: recent, read_at: null });
+  await click("[data-delete-notification]", { dataset: { deleteNotification: "2" } });
+  assert.equal(badge.textContent, "1");
+  assert.equal(rows.some(row => row.id === "2"), false);
+  await click("[data-read-all]", {});
+  assert.equal(badge.textContent, "0");
+  assert.equal(badge.hidden, true);
+  assert.ok(rows.find(row => row.id === "4").read_at);
+  assert.equal(rows.find(row => row.id === "3").read_at, null);
+  await click("[data-filter]", { dataset: { filter: "history" } });
+  assert.match(content.innerHTML, /Histórico recente/);
+  assert.doesNotMatch(content.innerHTML, /data-read="/);
+  await click(".notification-content[href]", { dataset: { routineDate: "2026-12-17" } });
+  assert.equal(routineDate, "2026-12-17");
   assert.equal(removed, true);
 });
 

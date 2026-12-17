@@ -123,6 +123,23 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .notification-item.unread{border-color:#29778a}
 .notification-alert{border-color:#6a4c26;background:#2c251b}
 .notification-list{display:grid;gap:9px;margin-top:15px}
+.notification-center{display:grid;gap:12px}
+.notification-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.notification-new,.notification-read{border-radius:999px;padding:4px 10px;background:#12434a;color:#9be7df;font-size:.8rem;white-space:nowrap}
+.notification-mark-all{background:transparent;border:0;color:#67d8ed;font-weight:700}
+.notification-mark-all:disabled{opacity:.5;cursor:default}
+.notification-tabs{display:flex;padding:4px;border:1px solid #345065;border-radius:999px;background:#10212f}
+.notification-tabs button{flex:1;min-width:0;padding:9px 5px;border:0;border-radius:999px;background:transparent;color:var(--muted)}
+.notification-tabs button[aria-pressed="true"]{background:#29465a;color:#fff}
+.notification-center .notification-list{margin:0}
+.notification-history-title{margin:8px 0 0;font:700 1rem Manrope}
+.notification-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #38536a;border-radius:50%;background:#21384a;color:#89acbe}
+.notification-item.unread .notification-icon{border-color:#bb8449;color:#ffc285;background:#493420}
+.notification-content{flex:1;min-width:0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+a.notification-content:hover strong{text-decoration:underline}
+.notification-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.notification-mark{padding:7px 10px;font-size:.8rem;white-space:nowrap}
+@media(max-width:700px){.notification-center .notification-item{flex-direction:row;align-items:center;gap:8px}.notification-center .notification-icon{width:32px;height:32px;font-size:.8rem}.notification-center .notification-actions{gap:4px}.notification-center .notification-mark{white-space:normal;max-width:90px;padding:7px;font-size:.7rem}.notification-center .notification-read{font-size:.7rem;padding:4px 6px}}
 .tariff-form{display:flex;align-items:end;gap:12px;max-width:520px}
 .tariff-form .field{flex:1}
 .modal{width:min(760px,100%)}
@@ -241,12 +258,19 @@ body:has(> .aquarium-details-modal){overflow:hidden}
 .routine-event-card.is-completed{opacity:.58}
 .routine-event-card.is-completed .routine-task-copy strong{text-decoration:line-through}
 .routine-event-actions{gap:7px}
+.routine-icon-view{mask-image:url("../icons/view.svg")}
+.routine-task-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 0 16px}
+.routine-task-header-actions{display:flex;gap:7px}
 .routine-repeat-badge{width:max-content;padding:3px 7px;border-radius:99px;background:#173448;color:#9fc3d2;font-size:.72rem}
 .routine-forecast-card{border-color:#28505c}
 .routine-fab{position:fixed;right:28px;bottom:28px;z-index:20;width:56px;height:56px;padding:0;border-radius:16px;font-size:1.75rem;line-height:1;box-shadow:0 8px 24px #0006}
 .routine-quick-add{display:flex;gap:10px;flex-wrap:wrap}
 .routine-modalback .modal{width:min(560px,100%);padding:18px}
 .routine-modal-form .field{margin:8px 0}
+.routine-modal-form textarea[name="descricao"]{height:192px;resize:vertical}
+.routine-date-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.routine-date-row .field{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.routine-date-row input{min-width:0;height:48px}
 .routine-modal-form .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
 .routine-type-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 16px}
 .routine-type-toggle button{padding:10px;border:1px solid #d5d9dc;border-radius:10px;background:#eee;color:#1e293b;font-weight:700}
