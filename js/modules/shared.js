@@ -165,9 +165,9 @@ export function openCatalogList({ title, subtitle, rows, onEdit, onAdd, onDelete
   const searchInput = dialog.querySelector(".catalog-search");
   const render = () => {
     const query = normalizeSuggestion(searchInput.value);
-    const matches = rows.filter(row => normalizeSuggestion(`${row.nome} ${row.hint || ""}`).includes(query));
+    const matches = rows.filter(row => normalizeSuggestion(`${row.label || row.nome} ${row.hint || ""}`).includes(query));
     list.innerHTML = matches.length
-      ? matches.map(row => `<div class="catalog-row" data-id="${esc(row.id)}"><button type="button" class="catalog-row-main" data-action="edit"><span>${esc(row.nome)}${row.hint ? `<small>${esc(row.hint)}</small>` : ""}</span><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="catalog-row-delete" data-action="delete" aria-label="Excluir ${esc(row.nome)}" title="Excluir"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>`).join("")
+      ? matches.map(row => `<div class="catalog-row" data-id="${esc(row.id)}"><button type="button" class="catalog-row-main" data-action="edit"><span>${esc(row.label || row.nome)}${row.hint ? `<small>${esc(row.hint)}</small>` : ""}</span><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="catalog-row-delete" data-action="delete" aria-label="Excluir ${esc(row.nome)}" title="Excluir"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div>`).join("")
       : `<p class="empty">Nenhum registro encontrado.</p>`;
   };
   searchInput.addEventListener("input", render);

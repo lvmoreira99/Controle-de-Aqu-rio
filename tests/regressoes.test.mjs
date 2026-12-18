@@ -3,9 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
-async function loadModule(path, imports, globals = {}) {
+async function loadModule(path, imports, globals = {}, extraExports = "") {
   const context = vm.createContext({ console, ...globals });
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
+  const source = (await readFile(new URL(path, import.meta.url), "utf8")) + extraExports;
   const module = new vm.SourceTextModule(source, { context });
   await module.link(specifier => {
     const values = imports[specifier];
@@ -1507,6 +1507,67 @@ test("itens agrupam por grupo e item, separando unidades", async () => {
   assert.equal(module.itemBalances(groups[0].records), "5 un · 0.5 kg");
 });
 
+test("gerenciador de itens mostra e salva a unidade de medida", async () => {
+  const rows = {
+    grupos_itens: [{ id: "g", nome: "Equipamentos" }],
+    catalogo_itens: [{ id: "i", grupo_id: "g", nome: "Aquecedor", id_grandeza: 1 }],
+    grandezas: [
+      { id: 1, sigla: "UN", rotulo: "Unidade (UN)", ativo: true },
+      { id: 2, sigla: "KG", rotulo: "Quilograma (KG)", ativo: true }
+    ],
+    marcas: [], fornecedores: []
+  };
+  const calls = [];
+  const supabase = {
+    from(table) {
+      return { select() { return this; }, order() { return Promise.resolve({ data: rows[table], error: null }); } };
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return { data: "novo", error: null };
+    }
+  };
+  let list;
+  let form;
+  const module = await loadModule("../js/modules/itens.js", {
+    "../supabaseClient.js": { supabase, deleteMedia() {}, signedMediaUrl() {}, uploadMedia() {} },
+    "../app.js": { modal() {}, run() {}, toast() {} },
+    "./shared.js": {
+      aquariumOptions() {}, attachCatalogManager() {}, attachFilterToggle() {}, attachImagePreview() {},
+      brl() {}, dateBR() {}, enhanceCatalogSelect() {}, esc() {}, fetchCatalogOptions() {},
+      formModal: options => { form = options; }, localDate() {}, normalizeSuggestion() {},
+      openCatalogList: options => { list = options; }
+    },
+    "./patrimonio.js": { openPatrimonio() {} }
+  }, { document: { querySelectorAll: () => [] } }, "\nexport { loadItemCatalogs, openTaxonomyManager };");
+  await module.loadItemCatalogs();
+  module.openTaxonomyManager("item", "g");
+  assert.equal(list.rows[0].label, "Aquecedor - UN");
+  list.onAdd({ remove() {} });
+  assert.equal(form.record.grupo_id, "g");
+  const unit = form.fields.find(field => field.name === "id_grandeza");
+  assert.equal(unit.required, true);
+  assert.equal(unit.type, "search-select");
+  assert.equal(unit.options[1].label, "Quilograma (KG)");
+  await assert.rejects(() => form.onSave({ nome: "Filtro", grupo_id: "g" }, {}, {}), /unidade de medida/);
+  assert.equal(calls.length, 0);
+  await form.onSave({ nome: "Filtro", grupo_id: "g", id_grandeza: "2" }, {}, { remove() {} });
+  assert.equal(calls[0].name, "salvar_item_catalogo_com_grandeza");
+  assert.equal(calls[0].args.p_id, null);
+  assert.equal(calls[0].args.p_id_grandeza, "2");
+  list.onEdit(list.rows[0], { remove() {} });
+  assert.equal(form.record.nome, "Aquecedor");
+  assert.equal(form.record.id_grandeza, 1);
+  await form.onSave({ nome: "Aquecedor novo", id_grandeza: "2" }, {}, { remove() {} });
+  assert.equal(calls[1].args.p_id, "i");
+  assert.equal(calls[1].args.p_id_grandeza, "2");
+  module.openTaxonomyManager("grupo");
+  list.onAdd({ remove() {} });
+  assert.equal(form.fields.find(field => field.name === "id_grandeza").required, true);
+  await form.onSave({ nome: "Novo grupo", item: "Primeiro", id_grandeza: "1" }, {}, { remove() {} });
+  assert.equal(calls[2].name, "criar_grupo_catalogo_com_grandeza");
+});
+
 test("item salva e filtra múltiplas classificações de controle", async () => {
   const elements = new Map();
   const root = {
@@ -1533,7 +1594,8 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   let saved;
   const catalogRows = {
     grupos_itens: [{ id: "g", chave: "equipamentos", nome: "Equipamentos", icone: "fa-plug", permite_validade: false }],
-    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro" }],
+    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro", id_grandeza: 1 }],
+    grandezas: [{ id: 1, sigla: "UN", rotulo: "Unidade (UN)", ativo: true }],
     marcas: [], fornecedores: []
   };
   const supabase = {

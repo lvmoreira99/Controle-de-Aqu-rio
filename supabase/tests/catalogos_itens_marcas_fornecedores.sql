@@ -17,6 +17,9 @@ SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
   grupo uuid;
+  item uuid;
+  unidade bigint;
+  outra_unidade bigint;
   outro uuid;
   rejeitado boolean := false;
 BEGIN
@@ -25,20 +28,33 @@ BEGIN
     RAISE EXCEPTION 'A conta nova não recebeu os grupos e marcas padrão.';
   END IF;
 
-  grupo := public.criar_catalogo_item('grupo', 'Grupo teste', NULL, 'Item inicial', true);
-  PERFORM public.criar_catalogo_item('item', 'Outro item', grupo, NULL, false);
+  SELECT id INTO unidade FROM public.grandezas WHERE sigla = 'UN' AND ativo;
+  SELECT id INTO outra_unidade FROM public.grandezas WHERE sigla = 'KG' AND ativo;
+  IF unidade IS NULL OR outra_unidade IS NULL THEN RAISE EXCEPTION 'Grandezas indisponíveis.'; END IF;
+  grupo := public.criar_grupo_catalogo_com_grandeza('Grupo teste', 'Item inicial', true, unidade);
+  item := public.salvar_item_catalogo_com_grandeza(NULL, grupo, 'Outro item', unidade);
+  PERFORM public.salvar_item_catalogo_com_grandeza(item, grupo, 'Item editado', outra_unidade);
 
   IF (SELECT count(*) FROM public.catalogo_itens i
-      WHERE i.grupo_id = grupo AND i.nome IN ('Item inicial', 'Outro item')) <> 2 THEN
+      WHERE i.grupo_id = grupo AND ((i.nome = 'Item inicial' AND i.id_grandeza = unidade)
+        OR (i.nome = 'Item editado' AND i.id_grandeza = outra_unidade))) <> 2 THEN
     RAISE EXCEPTION 'A hierarquia de catálogo não foi criada corretamente.';
   END IF;
 
   BEGIN
-    PERFORM public.criar_catalogo_item('grupo', 'Grupo inválido', NULL, NULL, false);
+    PERFORM public.criar_grupo_catalogo_com_grandeza('Grupo inválido', NULL, false, unidade);
   EXCEPTION WHEN OTHERS THEN
     rejeitado := true;
   END;
   IF NOT rejeitado THEN RAISE EXCEPTION 'Grupo sem item não foi rejeitado.'; END IF;
+
+  rejeitado := false;
+  BEGIN
+    PERFORM public.salvar_item_catalogo_com_grandeza(NULL, grupo, 'Sem unidade', NULL);
+  EXCEPTION WHEN raise_exception THEN
+    rejeitado := true;
+  END;
+  IF NOT rejeitado THEN RAISE EXCEPTION 'Item sem unidade não foi rejeitado.'; END IF;
 
   PERFORM set_config('request.jwt.claim.sub', current_setting('teste.catalogos_outro'), true);
   IF EXISTS (SELECT 1 FROM public.grupos_itens WHERE id = grupo) THEN
@@ -46,6 +62,13 @@ BEGIN
   END IF;
   SELECT id INTO outro FROM public.grupos_itens LIMIT 1;
   IF outro IS NULL THEN RAISE EXCEPTION 'A outra conta não recebeu seu catálogo inicial.'; END IF;
+  rejeitado := false;
+  BEGIN
+    PERFORM public.salvar_item_catalogo_com_grandeza(item, grupo, 'Alteração indevida', unidade);
+  EXCEPTION WHEN raise_exception THEN
+    rejeitado := true;
+  END;
+  IF NOT rejeitado THEN RAISE EXCEPTION 'A edição de item de outro usuário foi aceita.'; END IF;
 END
 $test$;
 

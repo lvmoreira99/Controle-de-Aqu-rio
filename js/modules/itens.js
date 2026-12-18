@@ -20,6 +20,7 @@ const controlTypes = [
 ];
 let groups = [];
 let catalogItems = [];
+let measures = [];
 let brands = [];
 let suppliers = [];
 const catalogItemById = id => catalogItems.find(item => item.id === id);
@@ -49,17 +50,23 @@ export function itemBalances(records) {
 }
 
 async function loadItemCatalogs() {
-  const [groupResult, itemResult, brandResult, supplierResult] = await Promise.all([
+  const [groupResult, itemResult, measureResult, brandResult, supplierResult] = await Promise.all([
     supabase.from("grupos_itens").select("id,chave,nome,icone,permite_validade").order("nome"),
-    supabase.from("catalogo_itens").select("id,grupo_id,nome").order("nome"),
+    supabase.from("catalogo_itens").select("id,grupo_id,nome,id_grandeza").order("nome"),
+    supabase.from("grandezas").select("id,sigla,rotulo,ativo").order("rotulo"),
     supabase.from("marcas").select("id,nome").order("nome"),
     supabase.from("fornecedores").select("id,nome").order("nome")
   ]);
-  for (const result of [groupResult, itemResult, brandResult, supplierResult]) {
+  for (const result of [groupResult, itemResult, measureResult, brandResult, supplierResult]) {
     if (result.error) throw result.error;
   }
   groups = groupResult.data || [];
   catalogItems = itemResult.data || [];
+  measures = measureResult.data || [];
+  if (!measures.length) throw new Error("Não foi possível carregar as unidades de medida.");
+  if (measures.some(measure => !measure.rotulo || !measure.sigla)) {
+    throw new Error("Há unidades de medida sem rótulo ou sigla no cadastro.");
+  }
   brands = brandResult.data || [];
   suppliers = supplierResult.data || [];
 }
@@ -90,6 +97,9 @@ async function refreshTaxonomy(selectedType, selectedId) {
 function openTaxonomyManager(type, parentId = "", select) {
   const rows = taxonomyOptions(type, parentId).map(row => ({
     ...row,
+    label: type === "item"
+      ? `${row.nome} - ${measures.find(measure => measure.id === row.id_grandeza)?.sigla || "Sem unidade"}`
+      : row.nome,
     hint: ""
   }));
   const labels = { grupo: "grupos", item: "itens" };
@@ -97,7 +107,7 @@ function openTaxonomyManager(type, parentId = "", select) {
   const edit = (existing, dialog) => {
     dialog.remove();
     const fields = [{ name: "nome", label: `Nome do ${singular[type]}`, required: true }];
-    const record = existing ? { nome: existing.nome } : {};
+    const record = existing ? { nome: existing.nome, id_grandeza: existing.id_grandeza } : {};
     if (!existing && type === "grupo") fields.push(
       { name: "item", label: "Primeiro item", required: true },
       { name: "permite_validade", label: "Controlar validade dos itens deste grupo", type: "checkbox" }
@@ -107,20 +117,35 @@ function openTaxonomyManager(type, parentId = "", select) {
         options: groups.map(group => ({ value: group.id, label: group.nome })) });
       record.grupo_id = parentId || "";
     }
+    if (type === "item" || !existing) {
+      fields.push({ name: "id_grandeza", label: "Unidade de medida", type: "search-select", required: true,
+        placeholder: "Selecione uma unidade", options: measures
+          .filter(measure => measure.ativo || measure.id === existing?.id_grandeza)
+          .map(measure => ({ value: measure.id, label: measure.rotulo })) });
+    }
     void formModal({
       title: existing ? `Editar ${singular[type]}` : `Novo ${singular[type]}`,
       fields, record,
       onSave: async (values, _record, formRoot) => {
         const name = values.nome.trim();
         if (!name) throw new Error(`Informe o nome do ${singular[type]}.`);
-        const result = existing
-          ? await supabase.rpc("renomear_catalogo_item", { p_tipo: type, p_id: existing.id, p_nome: name })
-          : await supabase.rpc("criar_catalogo_item", {
-            p_tipo: type, p_nome: name,
-            p_pai_id: type === "item" ? values.grupo_id : null,
-            p_item: values.item || null,
-            p_permite_validade: values.permite_validade || false
+        if ((type === "item" || !existing) && !values.id_grandeza) {
+          throw new Error("Selecione uma unidade de medida.");
+        }
+        let result;
+        if (type === "item") {
+          result = await supabase.rpc("salvar_item_catalogo_com_grandeza", {
+            p_id: existing?.id || null, p_grupo_id: values.grupo_id || parentId || null,
+            p_nome: name, p_id_grandeza: values.id_grandeza
           });
+        } else if (existing) {
+          result = await supabase.rpc("renomear_catalogo_item", { p_tipo: type, p_id: existing.id, p_nome: name });
+        } else {
+          result = await supabase.rpc("criar_grupo_catalogo_com_grandeza", {
+            p_nome: name, p_item: values.item, p_permite_validade: values.permite_validade || false,
+            p_id_grandeza: values.id_grandeza
+          });
+        }
         if (result.error) throw result.error;
         const newId = existing?.id || result.data;
         formRoot.remove();
@@ -135,7 +160,7 @@ function openTaxonomyManager(type, parentId = "", select) {
         }
         if (type === "item") {
           const groupSelect = select.closest(".formgrid")?.querySelector('[name="grupo_catalogo_id"]');
-          if (groupSelect) groupSelect.value = values.grupo_id || parentId;
+          if (groupSelect) groupSelect.value = existing?.grupo_id || values.grupo_id || parentId;
           updateTaxonomySelect(select, "item", groupSelect?.value || parentId, newId);
           select.dispatchEvent(new Event("change", { bubbles: true }));
         }
