@@ -81,6 +81,21 @@ BEGIN
   IF NOT rejeitado THEN RAISE EXCEPTION 'Data alterada com controle desativado.'; END IF;
 END
 $test$;
+RESET ROLE;
+DELETE FROM public.notificacoes
+WHERE user_id = current_setting('teste.usuario')::uuid
+  AND metadata->>'item_id' = current_setting('teste.compra');
+SELECT public.processar_validade_itens();
+DO $test$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.notificacoes
+    WHERE user_id = current_setting('teste.usuario')::uuid
+      AND metadata->>'item_id' = current_setting('teste.compra')) THEN
+    RAISE EXCEPTION 'Notificação gerada com controle de validade desativado.';
+  END IF;
+END
+$test$;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', current_setting('teste.outro'), true);
 DO $test$
 DECLARE rejeitado boolean := false;

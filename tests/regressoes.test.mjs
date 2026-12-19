@@ -1634,13 +1634,13 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     id: "i", aquario_id: "a", subcategoria_item: "Cilindro", categoria: "equipamento", natureza_estoque: "fixo",
     grupo_catalogo_id: "g", item_catalogo_id: "ci",
     grupo_item: "equipamentos", controles_item: ["patrimonio"], quantidade_atual: 1,
-    quantidade_compra: 1, data_compra: "2026-11-26", custo_unitario: 0,
+    quantidade_compra: 1, data_compra: "2026-11-26", data_validade: "2027-01-01", custo_unitario: 0,
     unidade_medida: "un", status: "em_uso", custo_aquisicao: 0
   }];
   let saved;
   const catalogRows = {
     grupos_itens: [{ id: "g", chave: "equipamentos", nome: "Equipamentos", icone: "fa-plug", permite_validade: false }],
-    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro", id_grandeza: 1 }],
+    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro", id_grandeza: 1, tem_validade: true }],
     grandezas: [{ id: 1, sigla: "UN", rotulo: "Unidade (UN)", ativo: true }],
     marcas: [], fornecedores: []
   };
@@ -1695,11 +1695,22 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
     marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
     custo_unitario: 0, custo_aquisicao: 0,
     quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
+    data_validade: "2027-02-01",
     controle_patrimonio: true, controle_peso: true
   }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
+  assert.equal(saved.data_validade, "2027-02-01");
   assert.deepEqual(Array.from(saved.controles_item), ["patrimonio", "peso"]);
   assert.equal("quantidade_atual" in saved, false);
   assert.equal("controle_patrimonio" in saved, false);
+  catalogRows.catalogo_itens[0].tem_validade = false;
+  await form.onSave({
+    grupo_catalogo_id: "g", item_catalogo_id: "ci",
+    marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
+    custo_unitario: 0, custo_aquisicao: 0, data_validade: "2028-01-01",
+    quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
+    controle_patrimonio: true, controle_peso: true
+  }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
+  assert.equal(saved.data_validade, "2027-01-01");
   items[0].controles_item = saved.controles_item;
   elements.get("#item-control").value = "controle-peso";
   await elements.get("#item-control").onchange();
