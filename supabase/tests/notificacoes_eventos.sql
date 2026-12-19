@@ -5,10 +5,6 @@ DO $test$
 DECLARE
   u uuid := gen_random_uuid();
   a uuid;
-  item uuid;
-  equipamento uuid;
-  unidade uuid;
-  local_id uuid;
   rotina uuid;
   mensal uuid;
   notificacao uuid;
@@ -42,22 +38,6 @@ BEGIN
   VALUES (a, 8.7, 1, now() + interval '6 seconds');
   IF (SELECT count(*) FROM public.notificacoes WHERE user_id = u AND tipo = 'parametro_fora_faixa') <> 4 THEN
     RAISE EXCEPTION 'Um parâmetro que voltou a sair da faixa deve gerar novo aviso.';
-  END IF;
-
-  INSERT INTO public.itens (grupo_item, subcategoria_item, categoria, natureza_estoque,
-    quantidade_atual, quantidade_compra, quantidade_minima_alerta, custo_unitario, custo_aquisicao, data_compra)
-  VALUES ('alimentacao', 'Flocos', 'consumivel', 'consumivel', 3, 3, 2, 2, 6, current_date)
-  RETURNING id INTO item;
-  SELECT id INTO local_id FROM public.itens_estoque_locais WHERE user_id = u AND nome = 'Estoque principal';
-  PERFORM public.mover_estoque_item(item, 'consumo', 1, local_id);
-  PERFORM public.mover_estoque_item(item, 'consumo', 1, local_id);
-  IF (SELECT count(*) FROM public.notificacoes WHERE user_id = u AND tipo = 'estoque_baixo') <> 1 THEN
-    RAISE EXCEPTION 'A condição contínua de estoque não deve gerar duplicatas.';
-  END IF;
-  UPDATE public.itens SET quantidade_minima_alerta = 0 WHERE id = item;
-  UPDATE public.itens SET quantidade_minima_alerta = 2 WHERE id = item;
-  IF (SELECT count(*) FROM public.notificacoes WHERE user_id = u AND tipo = 'estoque_baixo') <> 2 THEN
-    RAISE EXCEPTION 'A nova ocorrência de estoque deve gerar outro aviso.';
   END IF;
 
   INSERT INTO public.rotinas (tipo_rotina, titulo, data_referencia, frequencia_valor, frequencia_unidade)
@@ -95,15 +75,6 @@ BEGIN
     RAISE EXCEPTION 'Uma ocorrência concluída não deve gerar aviso.';
   END IF;
 
-  INSERT INTO public.itens (grupo_item, subcategoria_item, categoria, natureza_estoque)
-  VALUES ('equipamentos', 'Bomba de recalque', 'equipamento', 'fixo') RETURNING id INTO equipamento;
-  INSERT INTO public.itens_unidades (item_id, identificacao, instrumento, proxima_calibracao)
-  VALUES (equipamento, 'Bomba 1', true, hoje + 1) RETURNING id INTO unidade;
-  PERFORM private.processar_notificacoes_agendadas(hoje + 1, 'itens_unidades', unidade);
-  PERFORM private.processar_notificacoes_agendadas(hoje + 1, 'itens_unidades', unidade);
-  IF (SELECT count(*) FROM public.notificacoes WHERE user_id = u AND tipo = 'unidade_prazo') <> 1 THEN
-    RAISE EXCEPTION 'Prazo de unidade não foi notificado ou gerou duplicata.';
-  END IF;
 END
 $test$;
 

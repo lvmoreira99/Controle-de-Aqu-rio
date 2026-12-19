@@ -210,6 +210,8 @@ body:has(> .aquarium-details-modal){overflow:hidden}
 #item-filters[hidden]+.inventory-results{margin-top:15px}
 .inventory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .inventory-grid[hidden],#item-list[hidden]{display:none}
+.inventory-icon-button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px}
+.inventory-icon-button img{width:20px;height:20px;filter:brightness(0) invert(1)}
 .photo-card>div{padding:12px}
 .photo-card p{color:var(--muted)}
 .dangerzone{border-color:#713443}

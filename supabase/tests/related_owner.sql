@@ -9,7 +9,6 @@ DECLARE
   aquarium uuid;
   other_aquarium uuid;
   item uuid;
-  other_item uuid;
   rejected boolean;
 BEGIN
   INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -20,9 +19,9 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', u::text, true);
   INSERT INTO public.aquarios (user_id, nome, tipo, categoria_agua, comprimento_cm, largura_cm, altura_cm, tipo_filtragem)
   VALUES (u, 'Teste Dono', 'doce_comunitario', 'doce', 50, 40, 30, 'Sump') RETURNING id INTO aquarium;
-  INSERT INTO public.itens (user_id, aquario_id, subcategoria_item, categoria, natureza_estoque)
-  VALUES (u, aquarium, 'Teste Item', 'consumivel', 'consumivel') RETURNING id INTO item;
-  INSERT INTO public.itens_historico_compras (user_id, item_id, quantidade_comprada, valor_pago) VALUES (u, item, 1, 1);
+  INSERT INTO public.itens (user_id, aquario_id, grupo_catalogo_id, item_catalogo_id)
+  SELECT u, aquarium, grupo_id, id FROM public.catalogo_itens
+    WHERE user_id = u AND NOT usa_energia LIMIT 1 RETURNING id INTO item;
   INSERT INTO public.aquario_galeria (user_id, aquario_id, foto_url, storage_path) VALUES (u, aquarium, 'teste', 'teste');
   INSERT INTO public.fauna (user_id, aquario_id, nome_popular, quantidade) VALUES (u, aquarium, 'Teste', 1);
   INSERT INTO public.parametros_agua (user_id, aquario_id, ph) VALUES (u, aquarium, 7);
@@ -32,8 +31,6 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', other_user::text, true);
   INSERT INTO public.aquarios (user_id, nome, tipo, categoria_agua, comprimento_cm, largura_cm, altura_cm, tipo_filtragem)
   VALUES (other_user, 'Teste Outro', 'doce_comunitario', 'doce', 50, 40, 30, 'Sump') RETURNING id INTO other_aquarium;
-  INSERT INTO public.itens (user_id, aquario_id, subcategoria_item, categoria, natureza_estoque)
-  VALUES (other_user, other_aquarium, 'Outro Item', 'consumivel', 'consumivel') RETURNING id INTO other_item;
   PERFORM set_config('request.jwt.claim.sub', u::text, true);
   rejected := false;
   BEGIN
@@ -46,12 +43,14 @@ BEGIN
 
   rejected := false;
   BEGIN
-    INSERT INTO public.itens_historico_compras (user_id, item_id, quantidade_comprada, valor_pago) VALUES (u, other_item, 1, 1);
+    INSERT INTO public.itens (user_id, aquario_id, grupo_catalogo_id, item_catalogo_id)
+    SELECT u, other_aquarium, grupo_id, id FROM public.catalogo_itens
+      WHERE user_id = u AND NOT usa_energia LIMIT 1;
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'Item sem permissão' THEN RAISE; END IF;
+    IF SQLERRM <> 'Aquário sem permissão' THEN RAISE; END IF;
     rejected := true;
   END;
-  IF NOT rejected THEN RAISE EXCEPTION 'Item alheio não foi rejeitado'; END IF;
+  IF NOT rejected THEN RAISE EXCEPTION 'Compra em aquário alheio não foi rejeitada'; END IF;
 
   rejected := false;
   BEGIN

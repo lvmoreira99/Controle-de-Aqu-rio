@@ -3,6 +3,15 @@ import { modal, navigateToAquarium, run, state, toast } from "../app.js";
 import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, fetchWaterParameters, formModal, localDate } from "./shared.js";
 const statusLabels = { ativo: "Ativo", em_ciclagem: "Em ciclagem", desativado: "Desativado" };
 
+function energiaAquario(items, allocations, aquariumId) {
+  const itemById = new Map(items.map(item => [item.id, item]));
+  return allocations.reduce((sum, allocation) => {
+    const item = itemById.get(allocation.item_id);
+    if (allocation.aquario_id !== aquariumId || !item?.catalogo_itens?.usa_energia) return sum;
+    return sum + Number(item.potencia_watts || 0) * Number(item.horas_uso_dia || 0) * 30 / 1000;
+  }, 0);
+}
+
 export async function renderAquarios() {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
@@ -138,17 +147,17 @@ export async function renderAquarios() {
   });
 
   const load = async () => {
-    const [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult, parameters] = await Promise.all([
+    const [aquariumsResult, faunaResult, measurementResult, itemsResult, allocationsResult, settingsResult, costsResult, parameters] = await Promise.all([
       supabase.from("aquarios").select("*").order("nome", { ascending: true }),
       supabase.from("fauna_saldos").select("aquario_id,quantidade"),
       supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
-      supabase.from("itens").select("aquario_id,subcategoria_item,potencia_watts,horas_uso_dia")
-        .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
+      supabase.from("itens").select("*,catalogo_itens(usa_energia)"),
+      supabase.from("itens_energia_aquarios").select("item_id,posicao,aquario_id"),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).maybeSingle(),
       supabase.from("custos_manutencao").select("aquario_id,valor"),
       fetchWaterParameters()
     ]);
-    for (const result of [aquariumsResult, faunaResult, measurementResult, itemsResult, settingsResult, costsResult]) {
+    for (const result of [aquariumsResult, faunaResult, measurementResult, itemsResult, allocationsResult, settingsResult, costsResult]) {
       if (result.error) throw result.error;
     }
 
@@ -163,9 +172,7 @@ export async function renderAquarios() {
     summaries = new Map(aquariums.map(aquarium => {
       const activeFauna = (faunaResult.data || []).filter(row => row.aquario_id === aquarium.id)
         .reduce((sum, row) => sum + Number(row.quantidade), 0);
-      const aquariumItems = (itemsResult.data || []).filter(row => row.aquario_id === aquarium.id);
-      const energyKwh = aquariumItems.reduce((sum, item) =>
-        sum + Number(item.potencia_watts || 0) * Number(item.horas_uso_dia || 0) * 30 / 1000, 0);
+      const energyKwh = energiaAquario(itemsResult.data || [], allocationsResult.data || [], aquarium.id);
       const maintenance = (costsResult.data || []).filter(cost => cost.aquario_id === aquarium.id)
         .reduce((sum, cost) => sum + Number(cost.valor || 0), 0);
       return [aquarium.id, {
@@ -451,17 +458,17 @@ export async function renderAquarios() {
   };
 
   const openDetails = async aquarium => {
-    const [items, expenses, settings] = await Promise.all([
-      supabase.from("itens").select("subcategoria_item,potencia_watts,horas_uso_dia").eq("aquario_id", aquarium.id)
-        .eq("natureza_estoque", "fixo").eq("status", "em_uso"),
+    const [items, allocations, expenses, settings] = await Promise.all([
+      supabase.from("itens").select("*,catalogo_itens(usa_energia)"),
+      supabase.from("itens_energia_aquarios").select("item_id,posicao,aquario_id").eq("aquario_id", aquarium.id),
       supabase.from("custos_manutencao").select("valor").eq("aquario_id", aquarium.id),
       supabase.from("user_settings").select("tarifa_kwh").eq("user_id", state.user.id).single()
     ]);
     if (items.error) throw items.error;
+    if (allocations.error) throw allocations.error;
     if (expenses.error) throw expenses.error;
     if (settings.error) throw settings.error;
-    const energyItems = items.data || [];
-    const energyKwh = energyItems.reduce((sum, item) => sum + Number(item.potencia_watts) * Number(item.horas_uso_dia) * 30 / 1000, 0);
+    const energyKwh = energiaAquario(items.data || [], allocations.data || [], aquarium.id);
     const monthlyCost = energyKwh * Number(settings.data.tarifa_kwh);
     const coverUrl = aquarium.foto_capa_path ? await signedMediaUrl(aquarium.foto_capa_path) : "";
     const details = modal(aquarium.nome, `<div class="aquarium-detail">
@@ -504,8 +511,8 @@ export async function renderAquarios() {
         <select id="aquarium-destination" required><option value="">Selecione um destino</option>
         ${others.map(item => `<option value="${esc(item.id)}">${esc(item.nome)}</option>`).join("")}</select></div>
       <label class="choice-card"><input type="radio" name="delete-mode" value="delete" ${others.length ? "" : "checked"}>
-        <span><strong>Excluir todos os registros</strong><small>Fauna, itens e todos os dados associados serão excluídos permanentemente.</small></span></label>
-      ${others.length ? "" : `<p class="notice">Não há outro aquário para receber os itens e a fauna; você ainda pode excluir todos os registros.</p>`}
+        <span><strong>Excluir registros do aquário</strong><small>A fauna e os demais dados do aquário serão excluídos; as compras de itens serão preservadas e desvinculadas.</small></span></label>
+      ${others.length ? "" : `<p class="notice">Não há outro aquário para receber os vínculos. As compras de itens serão preservadas sem aquário.</p>`}
       <div class="form-actions"><button class="btn" data-close>Cancelar</button><button class="btn danger" id="confirm-aquarium-delete">Continuar</button></div>`;
     const container = modal(`Excluir ${aquarium.nome}`, body);
     const destinationField = container.querySelector("#destination-field");
@@ -521,7 +528,7 @@ export async function renderAquarios() {
       if (mode === "migrate" && !destinationId) return toast("Selecione um aquário de destino.");
       const warning = mode === "migrate"
         ? `Migrar fauna e itens para ${destination.options[destination.selectedIndex].text} e apagar os demais dados de ${aquarium.nome}?`
-        : `Excluir permanentemente ${aquarium.nome}, sua fauna, itens e todos os dados associados?`;
+        : `Excluir permanentemente ${aquarium.nome}, sua fauna e os demais dados associados? As compras de itens serão preservadas e desvinculadas.`;
       if (!confirm(warning)) return;
 
       const button = container.querySelector("#confirm-aquarium-delete");
@@ -534,14 +541,9 @@ export async function renderAquarios() {
         if (gallery.error) throw gallery.error;
         paths.push(...(gallery.data || []).map(photo => photo.storage_path).filter(Boolean));
         if (!destinationId) {
-          const [fauna, items] = await Promise.all([
-            supabase.from("fauna").select("storage_path").eq("aquario_id", aquarium.id),
-            supabase.from("itens").select("storage_path").eq("aquario_id", aquarium.id)
-          ]);
+          const fauna = await supabase.from("fauna").select("storage_path").eq("aquario_id", aquarium.id);
           if (fauna.error) throw fauna.error;
-          if (items.error) throw items.error;
           faunaPaths.push(...(fauna.data || []).map(row => row.storage_path).filter(Boolean));
-          paths.push(...(items.data || []).map(row => row.storage_path).filter(Boolean));
         }
 
         const { error } = await supabase.rpc("excluir_aquario", {
@@ -564,10 +566,10 @@ export async function renderAquarios() {
             console.error("O aquário foi excluído, mas algumas imagens não puderam ser removidas:", storageError);
             toast("Aquário excluído; não foi possível limpar uma ou mais imagens do Storage.");
           } else {
-            toast(mode === "migrate" ? "Fauna e itens migrados; aquário excluído." : "Aquário e registros associados excluídos.");
+            toast(mode === "migrate" ? "Fauna e itens migrados; aquário excluído." : "Aquário excluído; compras de itens preservadas.");
           }
         } else {
-          toast(mode === "migrate" ? "Fauna e itens migrados; aquário excluído." : "Aquário e registros associados excluídos.");
+          toast(mode === "migrate" ? "Fauna e itens migrados; aquário excluído." : "Aquário excluído; compras de itens preservadas.");
         }
         await load();
       } catch (error) {

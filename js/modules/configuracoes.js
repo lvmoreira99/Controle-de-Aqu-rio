@@ -2,7 +2,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v68";
+const APP_VERSION = "v71";
 
 const tables = [
   "profiles",
@@ -16,14 +16,7 @@ const tables = [
   "fauna_entradas",
   "fauna_movimentos",
   "itens",
-  "itens_historico_compras",
-  "itens_movimentacoes_log",
-  "itens_estoque_movimentos",
-  "itens_estoque_locais",
-  "itens_estoque_lotes",
-  "itens_estoque_saldos",
-  "itens_unidades",
-  "itens_unidades_eventos",
+  "itens_energia_aquarios",
   "faixas_ideais_parametros",
   "parametros_agua",
   "rotinas",
@@ -241,7 +234,8 @@ export async function renderConfiguracoes() {
         aquariumOptions(),
         supabase.from("fauna_saldos").select("aquario_id,quantidade,grupo_id"),
         supabase.from("fauna_grupos").select("id,nome_popular,categoria_fauna"),
-        supabase.from("itens").select("*").order("subcategoria_item"),
+        supabase.from("itens").select("*,catalogo_itens(usa_energia)").order("subcategoria_item"),
+        supabase.from("itens_energia_aquarios").select("item_id,posicao,aquario_id"),
         supabase.from("parametros_agua").select("*").order("data_hora", { ascending: false }),
         supabase.from("rotinas").select("titulo,aquario_id,tipo_rotina,data_referencia,frequencia_valor,frequencia_unidade")
           .eq("status", "pendente").neq("tipo_rotina", "tpa").order("data_referencia"),
@@ -252,8 +246,8 @@ export async function renderConfiguracoes() {
       reportWindow.close();
       throw error;
     }
-    const [aquariums, faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult, catalog] = reportData;
-    for (const result of [faunaResult, faunaGroupsResult, itemsResult, measurementsResult, routinesResult, costsResult]) {
+    const [aquariums, faunaResult, faunaGroupsResult, itemsResult, allocationsResult, measurementsResult, routinesResult, costsResult, catalog] = reportData;
+    for (const result of [faunaResult, faunaGroupsResult, itemsResult, allocationsResult, measurementsResult, routinesResult, costsResult]) {
       if (result.error) {
         reportWindow.close();
         throw result.error;
@@ -263,6 +257,15 @@ export async function renderConfiguracoes() {
     const parameterLabels = new Map(catalog.map(parameter => [parameter.chave, parameter.nome]));
     const faunaById = new Map((faunaGroupsResult.data || []).map(item => [item.id, item]));
     const cell = value => `<td>${esc(value ?? "—")}</td>`;
+    const itemById = new Map((itemsResult.data || []).map(item => [item.id, item]));
+    const reportItems = (itemsResult.data || []).filter(item => !item.catalogo_itens?.usa_energia)
+      .map(item => ({ ...item, quantidade: item.quantidade_compra }));
+    for (const allocation of allocationsResult.data || []) {
+      const item = itemById.get(allocation.item_id);
+      if (item?.catalogo_itens?.usa_energia) {
+        reportItems.push({ ...item, aquario_id: allocation.aquario_id, quantidade: 1, posicao: allocation.posicao });
+      }
+    }
     const aquariumCards = aquariums.map(aquarium => {
       const measurements = (measurementsResult.data || []).find(row => row.aquario_id === aquarium.id);
       return `<section><h2>${esc(aquarium.nome)}</h2><p>${esc(aquarium.categoria_agua)} · ${esc(aquarium.status)} · ${Number(aquarium.litragem_bruta || 0)} L · ${brl(aquarium.custo_aquisicao)}</p>
@@ -270,11 +273,11 @@ export async function renderConfiguracoes() {
         <p>Última medição: ${measurements ? new Date(measurements.data_hora).toLocaleString("pt-BR") : "Sem medições"} · ${esc(parameterLabels.get("temperatura"))}: ${measurements?.temperatura ?? "—"} · ${esc(parameterLabels.get("ph"))}: ${measurements?.ph ?? "—"}</p>
         <h3>Fauna</h3><table><thead><tr><th>Nome</th><th>Categoria</th><th>Quantidade ativa</th></tr></thead><tbody>
         ${(faunaResult.data || []).filter(row => row.aquario_id === aquarium.id && Number(row.quantidade) > 0).map(row => `<tr>${cell(faunaById.get(row.grupo_id)?.nome_popular)}${cell(faunaById.get(row.grupo_id)?.categoria_fauna)}${cell(row.quantidade)}</tr>`).join("") || `<tr><td colspan="3">Sem registros.</td></tr>`}</tbody></table>
-        <h3>Itens</h3><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Potência</th></tr></thead><tbody>
-        ${(itemsResult.data || []).filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.subcategoria_item)}${cell(row.categoria)}${cell(row.status)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
+        <h3>Itens</h3><table><thead><tr><th>Item</th><th>Grupo</th><th>Quantidade</th><th>Potência</th></tr></thead><tbody>
+        ${reportItems.filter(row => row.aquario_id === aquarium.id).map(row => `<tr>${cell(row.posicao != null ? `${row.subcategoria_item} · ${row.posicao}` : row.subcategoria_item)}${cell(row.grupo_item)}${cell(row.quantidade)}${cell(`${row.potencia_watts || 0} W`)}</tr>`).join("") || `<tr><td colspan="4">Sem itens vinculados.</td></tr>`}</tbody></table>
       </section>`;
     }).join("");
-    const standaloneItems = (itemsResult.data || []).filter(row => !row.aquario_id);
+    const standaloneItems = reportItems.filter(row => !row.aquario_id);
     const frequencyLabels = { diaria: "dia", semanal: "semana", mensal: "mês", anual: "ano" };
     const routineRows = (routinesResult.data || []).map(row => {
       const frequency = row.tipo_rotina === "recorrente"
@@ -289,8 +292,8 @@ export async function renderConfiguracoes() {
       <body><button class="actions" onclick="window.print()">Imprimir / Salvar em PDF</button>
       <h1>Controle de Aquário — Ficha técnica</h1><p>${esc(profile.nome)} · ${esc(profile.email)} · Gerada em ${new Date().toLocaleString("pt-BR")}</p>
       ${aquariumCards || "<p>Nenhum aquário cadastrado.</p>"}
-      ${standaloneItems.length ? `<section><h2>Itens sem aquário vinculado</h2><table><thead><tr><th>Item</th><th>Categoria</th><th>Status</th><th>Quantidade</th></tr></thead><tbody>
-      ${standaloneItems.map(row => `<tr>${cell(row.subcategoria_item)}${cell(row.categoria)}${cell(row.status)}${cell(row.quantidade_atual)}</tr>`).join("")}</tbody></table></section>` : ""}
+      ${standaloneItems.length ? `<section><h2>Itens sem aquário vinculado</h2><table><thead><tr><th>Item</th><th>Grupo</th><th>Quantidade</th></tr></thead><tbody>
+      ${standaloneItems.map(row => `<tr>${cell(row.posicao != null ? `${row.subcategoria_item} · ${row.posicao}` : row.subcategoria_item)}${cell(row.grupo_item)}${cell(row.quantidade)}</tr>`).join("")}</tbody></table></section>` : ""}
       <section><h2>Tarefas pendentes</h2><table><thead><tr><th>Tarefa</th><th>Aquário</th><th>Data</th><th>Frequência</th></tr></thead><tbody>${routineRows || `<tr><td colspan="4">Sem tarefas pendentes.</td></tr>`}</tbody></table></section>
       <section><h2>Despesas registradas</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Valor</th></tr></thead><tbody>${expenseRows || `<tr><td colspan="4">Sem despesas.</td></tr>`}</tbody></table></section>
       </body></html>`);

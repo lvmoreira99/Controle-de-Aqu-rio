@@ -26,33 +26,29 @@ export async function renderFinanceiro() {
       <div class="tablewrap"><table><thead><tr><th>Equipamento</th><th>Aquário</th><th>Potência</th><th>Uso diário</th><th>Consumo mensal</th><th>Custo mensal</th></tr></thead>
       <tbody id="energy-rows"></tbody></table></div></section>
     <section class="card section-card"><div class="section-head"><div><h2>Despesas</h2>
-      <p class="muted">Lance custos de manutenção e consulte compras de consumíveis em Itens & Estoque.</p></div>
+      <p class="muted">Lance custos de manutenção e consulte compras em Itens.</p></div>
       <button class="btn primary" id="cost-add"><i class="fa-solid fa-plus"></i> Nova despesa</button></div>
       <div class="tablewrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Aquário</th><th>Categoria</th><th>Valor</th><th>Ações</th></tr></thead>
       <tbody id="cost-rows"></tbody></table></div></section>`;
 
-  const [aquariums, aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, costsResult, purchasesResult, settingsResult] = await Promise.all([
+  const [aquariums, aquariumsResult, itemsResult, allocationsResult, faunaResult, faunaEntriesResult, costsResult, settingsResult] = await Promise.all([
     aquariumOptions(),
     supabase.from("aquarios").select("*"),
-    supabase.from("itens").select("*"),
-    supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
-    supabase.from("itens_estoque_movimentos").select("unidade_id,tipo,operacao_id,registrado_em").in("tipo", ["patrimonio_entrada", "patrimonio_saida"]).order("registrado_em", { ascending: true }),
+    supabase.from("itens").select("*,catalogo_itens(usa_energia)"),
+    supabase.from("itens_energia_aquarios").select("item_id,posicao,aquario_id"),
     supabase.from("fauna").select("custo_total,aquario_id"),
     supabase.from("fauna_entradas").select("custo_total,aquario_id"),
     supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
-    supabase.from("itens_historico_compras").select("*").order("data_compra", { ascending: false }),
     supabase.from("user_settings").select("*").maybeSingle()
   ]);
-  for (const result of [aquariumsResult, itemsResult, unitsResult, unitMovementsResult, faunaResult, faunaEntriesResult, costsResult, purchasesResult, settingsResult]) {
+  for (const result of [aquariumsResult, itemsResult, allocationsResult, faunaResult, faunaEntriesResult, costsResult, settingsResult]) {
     if (result.error) throw result.error;
   }
   const aquariumRows = aquariumsResult.data || [];
   const items = itemsResult.data || [];
-  let units = unitsResult.data || [];
-  let unitMovements = unitMovementsResult.data || [];
+  let allocations = allocationsResult.data || [];
   const fauna = [...(faunaResult.data || []), ...(faunaEntriesResult.data || [])];
   let costs = costsResult.data || [];
-  const purchases = purchasesResult.data || [];
   const settings = settingsResult.data || { tarifa_kwh: 0.9, moeda: "BRL" };
   const aquariumById = new Map(aquariums.map(aquarium => [aquarium.id, aquarium]));
   const aquariumFilter = root.querySelector("#finance-aquarium");
@@ -62,17 +58,21 @@ export async function renderFinanceiro() {
   const inContext = row => !activeAquariumId || row.aquario_id === activeAquariumId;
   const equipmentForEnergy = () => {
     const itemById = new Map(items.map(item => [item.id, item]));
-    const trackedItemIds = new Set(units.filter(unit => unit.item_id).map(unit => unit.item_id));
-    const equipment = items
-      .filter(item => item.natureza_estoque === "fixo" && item.status === "em_uso" && !trackedItemIds.has(item.id))
-      .map(item => ({ ...item, equipmentName: item.subcategoria_item }));
-    units.filter(unit => unit.status === "ativo").forEach(unit => {
-      const item = itemById.get(unit.item_id);
-      if (item?.natureza_estoque === "fixo") {
-        equipment.push({ ...item, aquario_id: unit.aquario_id, equipmentName: `${item.subcategoria_item} · ${unit.identificacao}` });
-      }
+    return allocations.filter(allocation => allocation.aquario_id && inContext(allocation)).flatMap(allocation => {
+      const item = itemById.get(allocation.item_id);
+      return item?.catalogo_itens?.usa_energia
+        ? [{ ...item, aquario_id: allocation.aquario_id, equipmentName: `${item.subcategoria_item} · ${allocation.posicao}` }]
+        : [];
     });
-    return equipment.filter(inContext);
+  };
+  const itemValueInContext = item => {
+    const value = Number(item.custo_aquisicao || 0);
+    if (!activeAquariumId) return value;
+    if (!item.catalogo_itens?.usa_energia) return inContext(item) ? value : 0;
+    const quantity = Number(item.quantidade_compra || 0);
+    if (quantity <= 0) return 0;
+    const allocated = allocations.filter(row => row.item_id === item.id && row.aquario_id === activeAquariumId).length;
+    return value * allocated / quantity;
   };
 
   const drawEnergy = () => {
@@ -111,30 +111,12 @@ export async function renderFinanceiro() {
   const drawKpis = () => {
     const month = localDate().slice(0, 7);
     const monthStart = `${month}-01`;
-    const itemById = new Map(items.map(item => [item.id, item]));
     const monthEnd = `${month}-31`;
     const monthlyExpenses = costs.filter(row => inContext(row) && row.data_custo >= monthStart && row.data_custo <= monthEnd)
       .reduce((sum, row) => sum + Number(row.valor || 0), 0);
-    const monthlyPurchases = purchases.filter(row => row.data_compra >= monthStart && row.data_compra <= monthEnd &&
-      (!activeAquariumId || itemById.get(row.item_id)?.aquario_id === activeAquariumId))
-      .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0) +
-      items.filter(row => inContext(row) && row.data_compra >= monthStart && row.data_compra <= monthEnd)
-        .reduce((sum, row) => sum + Number(row.custo_aquisicao || 0), 0);
-    const itemInvestments = items.filter(inContext).reduce((sum, item) => sum + Number(item.custo_aquisicao || 0), 0) +
-      purchases.filter(row => !activeAquariumId || itemById.get(row.item_id)?.aquario_id === activeAquariumId)
-        .reduce((sum, row) => sum + Number(row.valor_pago || 0), 0);
-    const firstUnitEntries = new Map();
-    const conversions = new Set(unitMovements.filter(row => row.tipo === "patrimonio_saida" && row.operacao_id)
-      .map(row => `${row.unidade_id}:${row.operacao_id}`));
-    for (const movement of unitMovements) {
-      if (movement.tipo === "patrimonio_entrada" && movement.unidade_id && !firstUnitEntries.has(movement.unidade_id)) {
-        firstUnitEntries.set(movement.unidade_id, movement);
-      }
-    }
-    const independentUnitInvestments = units.filter(unit => {
-      const entry = firstUnitEntries.get(unit.id);
-      return inContext(unit) && entry && !conversions.has(`${unit.id}:${entry.operacao_id}`);
-    }).reduce((sum, unit) => sum + Number(unit.valor_compra || 0), 0);
+    const monthlyPurchases = items.filter(row => row.data_compra >= monthStart && row.data_compra <= monthEnd)
+      .reduce((sum, row) => sum + itemValueInContext(row), 0);
+    const itemInvestments = items.reduce((sum, item) => sum + itemValueInContext(item), 0);
     const aquariumInvestments = aquariumRows.filter(aquarium => !activeAquariumId || aquarium.id === activeAquariumId)
       .reduce((sum, aquarium) => sum + Number(aquarium.custo_aquisicao || 0), 0);
     const faunaInvestment = fauna.filter(inContext).reduce((sum, row) => sum + Number(row.custo_total || 0), 0);
@@ -143,7 +125,7 @@ export async function renderFinanceiro() {
       sum + Number(item.potencia_watts || 0) * Number(item.horas_uso_dia || 0) * 30 / 1000, 0);
     const energyCost = energyKwh * Number(settings.tarifa_kwh || 0);
     root.querySelector("#finance-kpis").innerHTML = [
-      ["Investido em aquários e itens", brl(aquariumInvestments + itemInvestments + independentUnitInvestments)],
+      ["Investido em aquários e itens", brl(aquariumInvestments + itemInvestments)],
       ["Investido em fauna", brl(faunaInvestment)],
       ["Despesas neste mês", brl(monthlyExpenses + monthlyPurchases)],
       ["Energia prevista / mês", `${energyKwh.toFixed(2)} kWh · ${brl(energyCost)}`]
@@ -152,25 +134,21 @@ export async function renderFinanceiro() {
   };
 
   const reload = async () => {
-    const [costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
+    const [costResult, itemResult, allocationResult, settingsResult, aquariumResult, faunaData, faunaEntriesData] = await Promise.all([
       supabase.from("custos_manutencao").select("*").order("data_custo", { ascending: false }),
-      supabase.from("itens").select("*"),
-      supabase.from("itens_unidades").select("id,item_id,identificacao,aquario_id,status,valor_compra"),
-      supabase.from("itens_estoque_movimentos").select("unidade_id,tipo,operacao_id,registrado_em").in("tipo", ["patrimonio_entrada", "patrimonio_saida"]).order("registrado_em", { ascending: true }),
-      supabase.from("itens_historico_compras").select("*"),
+      supabase.from("itens").select("*,catalogo_itens(usa_energia)"),
+      supabase.from("itens_energia_aquarios").select("item_id,posicao,aquario_id"),
       supabase.from("user_settings").select("*").maybeSingle(),
       supabase.from("aquarios").select("*"),
       supabase.from("fauna").select("custo_total,aquario_id"),
       supabase.from("fauna_entradas").select("custo_total,aquario_id")
     ]);
-    for (const result of [costResult, itemResult, unitResult, unitMovementResult, purchaseResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
+    for (const result of [costResult, itemResult, allocationResult, settingsResult, aquariumResult, faunaData, faunaEntriesData]) {
       if (result.error) throw result.error;
     }
     costs = costResult.data || [];
     items.splice(0, items.length, ...(itemResult.data || []));
-    units = unitResult.data || [];
-    unitMovements = unitMovementResult.data || [];
-    purchases.splice(0, purchases.length, ...(purchaseResult.data || []));
+    allocations = allocationResult.data || [];
     aquariumRows.splice(0, aquariumRows.length, ...(aquariumResult.data || []));
     fauna.splice(0, fauna.length, ...(faunaData.data || []), ...(faunaEntriesData.data || []));
     Object.assign(settings, settingsResult.data || {});

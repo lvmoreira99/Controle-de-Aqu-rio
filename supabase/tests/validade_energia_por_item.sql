@@ -1,6 +1,17 @@
 -- Execute em ambiente de teste após a migration; os dados são revertidos.
 BEGIN;
 
+DO $test$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'grupos_itens' AND column_name = 'permite_validade'
+  ) THEN
+    RAISE EXCEPTION 'A coluna antiga de validade dos grupos ainda existe.';
+  END IF;
+END
+$test$;
+
 DO $setup$
 DECLARE u uuid := gen_random_uuid(); outro uuid := gen_random_uuid();
 BEGIN
@@ -17,26 +28,30 @@ $setup$;
 SET LOCAL ROLE authenticated;
 DO $test$
 DECLARE
-  grupo uuid; unidade bigint; com_validade uuid; sem_validade uuid; compra uuid;
+  grupo uuid; novo_grupo uuid; unidade bigint; com_validade uuid; sem_validade uuid; compra uuid;
   hoje date := (clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date;
   rejeitado boolean := false;
 BEGIN
   SELECT id INTO grupo FROM public.grupos_itens WHERE chave = 'equipamentos';
   SELECT id INTO unidade FROM public.grandezas WHERE ativo LIMIT 1;
+  novo_grupo := public.criar_grupo_catalogo_com_grandeza('Grupo teste', 'Primeiro item', false, unidade);
+  IF NOT EXISTS (SELECT 1 FROM public.catalogo_itens
+    WHERE grupo_id = novo_grupo AND nome = 'Primeiro item' AND NOT tem_validade AND NOT usa_energia) THEN
+    RAISE EXCEPTION 'Grupo novo não iniciou o item sem validade e energia.';
+  END IF;
   com_validade := public.salvar_item_catalogo_com_grandeza(NULL, grupo, 'Com validade', unidade, true, true);
   sem_validade := public.salvar_item_catalogo_com_grandeza(NULL, grupo, 'Sem validade', unidade, false, false);
   IF NOT EXISTS (SELECT 1 FROM public.catalogo_itens WHERE id = com_validade AND tem_validade AND usa_energia)
     OR NOT EXISTS (SELECT 1 FROM public.catalogo_itens WHERE id = sem_validade AND NOT tem_validade AND NOT usa_energia) THEN
     RAISE EXCEPTION 'As opções não foram salvas por item.';
   END IF;
-  INSERT INTO public.itens (grupo_catalogo_id, item_catalogo_id, categoria, natureza_estoque,
-    quantidade_atual, quantidade_compra, custo_unitario, custo_aquisicao, data_compra, data_validade)
-  VALUES (grupo, com_validade, 'consumivel', 'consumivel', 1, 1, 1, 1, hoje, hoje + 5)
-  RETURNING id INTO compra;
+  compra := public.salvar_item_compra(jsonb_build_object('grupo_catalogo_id', grupo,
+    'item_catalogo_id', com_validade, 'quantidade_compra', 1, 'custo_unitario', 1,
+    'custo_aquisicao', 1, 'data_compra', hoje, 'data_validade', hoje + 5), ARRAY[NULL::uuid]);
   BEGIN
-    INSERT INTO public.itens (grupo_catalogo_id, item_catalogo_id, categoria, natureza_estoque,
-      quantidade_atual, quantidade_compra, custo_unitario, custo_aquisicao, data_compra, data_validade)
-    VALUES (grupo, sem_validade, 'consumivel', 'consumivel', 1, 1, 1, 1, hoje, hoje + 5);
+    PERFORM public.salvar_item_compra(jsonb_build_object('grupo_catalogo_id', grupo,
+      'item_catalogo_id', sem_validade, 'quantidade_compra', 1, 'custo_unitario', 1,
+      'custo_aquisicao', 1, 'data_compra', hoje, 'data_validade', hoje + 5), NULL);
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE '%não permite controle de validade%' THEN RAISE; END IF;
     rejeitado := true;
@@ -68,12 +83,13 @@ BEGIN
   PERFORM public.salvar_item_catalogo_com_grandeza(
     current_setting('teste.catalogo')::uuid, current_setting('teste.grupo')::uuid,
     'Com validade', current_setting('teste.unidade')::bigint, false, false);
-  UPDATE public.itens SET data_validade = data_validade WHERE id = current_setting('teste.compra')::uuid;
+  PERFORM public.salvar_item_compra(jsonb_build_object('id', current_setting('teste.compra')::uuid), NULL);
   IF (SELECT data_validade FROM public.itens WHERE id = current_setting('teste.compra')::uuid) IS NULL THEN
     RAISE EXCEPTION 'Data anterior foi perdida ao desativar o controle.';
   END IF;
   BEGIN
-    UPDATE public.itens SET data_validade = data_validade + 1 WHERE id = current_setting('teste.compra')::uuid;
+    PERFORM public.salvar_item_compra(jsonb_build_object('id', current_setting('teste.compra')::uuid,
+      'data_validade', (SELECT data_validade + 1 FROM public.itens WHERE id = current_setting('teste.compra')::uuid)), NULL);
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE '%não permite controle de validade%' THEN RAISE; END IF;
     rejeitado := true;

@@ -31,7 +31,7 @@ function fakeElement() {
 test("módulos alterados possuem sintaxe válida", async () => {
   for (const path of [
     "../js/app.js", "../js/modules/auth.js", "../js/modules/shared.js", "../js/modules/aquarios.js",
-    "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/patrimonio.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
+    "../js/modules/fauna.js", "../js/modules/itens.js", "../js/modules/parametros.js", "../js/modules/financeiro.js",
     "../js/modules/rotinas.js", "../js/modules/configuracoes.js",
     "../js/modules/notificacoes.js"
   ]) {
@@ -345,6 +345,68 @@ test("Minha Conta desabilita o gerenciamento se não puder verificar a senha", a
   assert.equal(typeof root.querySelector("#profile-form").onsubmit, "function");
 });
 
+test("backup e ficha técnica incluem alocações e itens sem vínculo", async () => {
+  const elements = new Map();
+  const root = { innerHTML: "", querySelector(selector) {
+    if (!elements.has(selector)) elements.set(selector, { ...fakeElement(), value: "" });
+    return elements.get(selector);
+  } };
+  const fixtures = {
+    itens: [
+      { id: "i", aquario_id: "b", subcategoria_item: "Filtro", categoria: "Equipamento", quantidade_compra: 3, potencia_watts: 10, catalogo_itens: { usa_energia: true } },
+      { id: "n", aquario_id: "a", subcategoria_item: "Pedra", categoria: "Ornamento", quantidade_compra: 2, catalogo_itens: { usa_energia: false } },
+      { id: "x", aquario_id: null, subcategoria_item: "Areia", categoria: "Ornamento", quantidade_compra: 1, catalogo_itens: { usa_energia: false } }
+    ],
+    itens_energia_aquarios: [
+      { item_id: "i", posicao: 1, aquario_id: "a" },
+      { item_id: "i", posicao: 2, aquario_id: "b" },
+      { item_id: "i", posicao: 3, aquario_id: null },
+      { item_id: "n", posicao: 4, aquario_id: "b" }
+    ]
+  };
+  const queried = [];
+  const supabase = { from(table) {
+    queried.push(table);
+    return {
+      select() { return this; }, eq() { return this; }, neq() { return this; }, order() { return this; },
+      async single() { return { data: { nome: "Teste", email: "teste@example.invalid" }, error: null }; },
+      async maybeSingle() { return { data: { tarifa_kwh: 1 }, error: null }; },
+      then(resolve, reject) { return Promise.resolve({ data: fixtures[table] || [], error: null }).then(resolve, reject); }
+    };
+  }, async rpc() { return { data: false, error: null }; } };
+  let csvHtml = "";
+  let report = "";
+  const reportWindow = { document: { write(value) { report = value; }, close() {} }, close() {} };
+  const module = await loadModule("../js/modules/configuracoes.js", {
+    "../supabaseClient.js": { supabase, createPasswordVerificationClient() {} },
+    "../app.js": {
+      state: { user: { id: "u" } }, run: action => action(), toast() {},
+      modal(_title, html) { csvHtml = html; return { querySelectorAll: () => [] }; }
+    },
+    "./shared.js": {
+      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }],
+      brl: value => String(value ?? 0), dateBR: value => value || "—", esc: value => String(value ?? ""),
+      fetchWaterParameters: async () => [], localDate: () => "2026-11-26"
+    }
+  }, { document: { querySelector: () => root }, window: { open: () => reportWindow } });
+  await module.renderConfiguracoes();
+  await elements.get("#backup-csv").onclick();
+  assert.match(csvHtml, /itens_energia_aquarios/);
+  assert.equal(queried.some(table => /itens_(unidades|estoque|historico|movimentacoes)/.test(table)), false);
+  await elements.get("#technical-sheet").onclick();
+  const a = report.split("<h2>A</h2>")[1].split("<h2>B</h2>")[0];
+  const b = report.split("<h2>B</h2>")[1].split("<h2>Itens sem aquário vinculado</h2>")[0];
+  const standalone = report.split("<h2>Itens sem aquário vinculado</h2>")[1].split("<h2>Tarefas pendentes</h2>")[0];
+  assert.match(a, /Filtro · 1/);
+  assert.match(a, /Pedra/);
+  assert.doesNotMatch(a, /Filtro · 2|Filtro · 3/);
+  assert.match(b, /Filtro · 2/);
+  assert.doesNotMatch(b, /Pedra|Filtro · 1/);
+  assert.match(standalone, /Filtro · 3/);
+  assert.match(standalone, /Areia/);
+  assert.doesNotMatch(report, /<th>Status<\/th>/);
+});
+
 test("service worker atualiza o cache dos arquivos alterados", async () => {
   const handlers = {};
   let cacheName;
@@ -363,7 +425,7 @@ test("service worker atualiza o cache dos arquivos alterados", async () => {
   handlers.install({ waitUntil: promise => { installation = promise; } });
   await installation;
   assert.notEqual(cacheName, "controle-aquario-v38");
-  for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg", "./icons/filter.svg", "./icons/filter-off.svg"]) {
+  for (const path of ["./js/app.js", "./js/modules/configuracoes.js", "./js/modules/aquarios.js", "./js/modules/fauna.js", "./js/modules/itens.js", "./js/modules/parametros.js", "./js/modules/financeiro.js", "./js/modules/rotinas.js", "./css/style.css", "./icons/edit.svg", "./icons/delete.svg", "./icons/add-purchase.svg", "./icons/filter.svg", "./icons/filter-off.svg"]) {
     assert.ok(requests.some(request => request.path === path && request.cache === "reload"), path);
   }
 });
@@ -869,26 +931,23 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   };
   const fixtures = {
     aquarios: [{ id: "a", custo_aquisicao: 100 }, { id: "b", custo_aquisicao: 200 }],
-    itens: [{ id: "item", aquario_id: "a", subcategoria_item: "Filtro", data_compra: "2026-11-02", custo_aquisicao: 50, natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 }],
-    itens_unidades: [
-      { id: "unit", item_id: "item", identificacao: "F-01", aquario_id: "a", status: "ativo", valor_compra: 50 },
-      { id: "extra", item_id: "item", identificacao: "F-02", aquario_id: "a", status: "descartado", valor_compra: 20 }
+    itens: [
+      { id: "item", aquario_id: "b", subcategoria_item: "Filtro", data_compra: "2026-11-02", custo_aquisicao: 120, quantidade_compra: 4, catalogo_itens: { usa_energia: true }, potencia_watts: 10, horas_uso_dia: 24 },
+      { id: "outro", aquario_id: "a", subcategoria_item: "Pedra", data_compra: "2026-11-02", custo_aquisicao: 30, quantidade_compra: 2, catalogo_itens: { usa_energia: false } },
+      { id: "desmarcado", aquario_id: null, subcategoria_item: "Antigo", custo_aquisicao: 0, quantidade_compra: 1, catalogo_itens: { usa_energia: false }, potencia_watts: 100, horas_uso_dia: 24 }
     ],
-    itens_estoque_movimentos: [
-      { unidade_id: "unit", tipo: "patrimonio_saida", operacao_id: "conversion" },
-      { unidade_id: "unit", tipo: "patrimonio_entrada", operacao_id: "conversion" },
-      { unidade_id: "extra", tipo: "patrimonio_entrada", operacao_id: "new" },
-      { unidade_id: "extra", tipo: "patrimonio_entrada", operacao_id: "reactivation" }
+    itens_energia_aquarios: [
+      { item_id: "item", posicao: 1, aquario_id: "a" },
+      { item_id: "item", posicao: 2, aquario_id: "a" },
+      { item_id: "item", posicao: 3, aquario_id: "b" },
+      { item_id: "item", posicao: 4, aquario_id: null },
+      { item_id: "desmarcado", posicao: 1, aquario_id: "a" }
     ],
     fauna: [{ aquario_id: "a", custo_total: 10 }, { aquario_id: "b", custo_total: 500 }],
     fauna_entradas: [{ aquario_id: "a", custo_total: 20 }, { aquario_id: "b", custo_total: 600 }],
     custos_manutencao: [
       { aquario_id: "a", data_custo: "2026-11-02", valor: 8 },
       { aquario_id: "a", data_custo: "2026-12-01", valor: 80 }
-    ],
-    itens_historico_compras: [
-      { item_id: "item", data_compra: "2026-11-03", valor_pago: 2 },
-      { item_id: "item", data_compra: "2026-12-01", valor_pago: 90 }
     ],
     user_settings: { tarifa_kwh: 1, moeda: "BRL" }
   };
@@ -927,21 +986,27 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   assert.match(root.innerHTML, /<h1>Financeiro<\/h1>/);
   assert.doesNotMatch(root.innerHTML, /Financeiro & Rotinas|Rotinas de manutenção/);
   assert.equal(requestedTables.includes("cronogramas_manutencao"), false);
+  assert.equal(requestedTables.some(table => /itens_(unidades|estoque|historico)/.test(table)), false);
   const filter = elements.get("#finance-aquarium");
   assert.match(filter.innerHTML, /Todos os aquários[\s\S]*>A<\/option>[\s\S]*>B<\/option>/);
   assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 1130/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em aquários e itens<\/span><strong>R\$ 450/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /21\.60 kWh/);
+  assert.doesNotMatch(elements.get("#energy-rows").innerHTML, /Antigo|Filtro · 4/);
   filter.value = "a";
   filter.onchange();
   const kpis = elements.get("#finance-kpis").innerHTML;
-  assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 262/);
+  assert.match(kpis, /Investido em aquários e itens<\/span><strong>R\$ 190/);
   assert.match(kpis, /Investido em fauna<\/span><strong>R\$ 30/);
-  assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 60/);
-  assert.match(kpis, /7\.20 kWh/);
-  assert.match(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
+  assert.match(kpis, /Despesas neste mês<\/span><strong>R\$ 98/);
+  assert.match(kpis, /14\.40 kWh/);
+  assert.match(elements.get("#energy-rows").innerHTML, /Filtro · 1/);
   filter.value = "b";
   filter.onchange();
   assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 1100/);
-  assert.doesNotMatch(elements.get("#energy-rows").innerHTML, /Filtro · F-01/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em aquários e itens<\/span><strong>R\$ 230/);
+  assert.match(elements.get("#energy-rows").innerHTML, /Filtro · 3/);
+  assert.doesNotMatch(elements.get("#energy-rows").innerHTML, /Filtro · 1/);
   assert.doesNotMatch(elements.get("#cost-rows").innerHTML, /2026-11-02/);
   filter.value = "";
   filter.onchange();
@@ -956,12 +1021,15 @@ test("financeiro filtra aquário e despesas pelo mês correto", async () => {
   await assert.rejects(form.onSave({ valor: "1" }, {}, modal), /Falha ao salvar/);
   assert.equal(removed, false);
   writeError = null;
+  fixtures.itens_energia_aquarios[0].aquario_id = null;
   await form.onSave({ valor: "1" }, {}, modal);
   assert.equal(removed, true);
   assert.match(elements.get("#finance-kpis").innerHTML, /Investido em fauna<\/span><strong>R\$ 30/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /Investido em aquários e itens<\/span><strong>R\$ 160/);
+  assert.match(elements.get("#finance-kpis").innerHTML, /7\.20 kWh/);
 });
 
-test("energia dos aquários considera apenas equipamentos fixos em uso", async () => {
+test("energia dos aquários considera alocações e a configuração atual do catálogo", async () => {
   const elements = new Map();
   const grid = {
     ...fakeElement(),
@@ -1004,12 +1072,18 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
     comprimento_cm: 40, largura_cm: 30, altura_cm: 30, tipo_filtragem: "Sump", custo_aquisicao: 0
   };
   const fixtures = {
-    aquarios: [aquarium], fauna_saldos: [{ aquario_id: "a", quantidade: 7 }], parametros_agua: [], custos_manutencao: [], itens_unidades: [],
+    aquarios: [aquarium], fauna_saldos: [{ aquario_id: "a", quantidade: 7 }], parametros_agua: [], custos_manutencao: [],
     user_settings: [{ user_id: "user", tarifa_kwh: 1 }],
     itens: [
-      { aquario_id: "a", nome: "Ativo", natureza_estoque: "fixo", status: "em_uso", potencia_watts: 10, horas_uso_dia: 24 },
-      { aquario_id: "a", nome: "Reserva", natureza_estoque: "fixo", status: "estoque_reserva", potencia_watts: 100, horas_uso_dia: 24 },
-      { aquario_id: "a", nome: "Consumível", natureza_estoque: "consumivel", status: "em_uso", potencia_watts: 100, horas_uso_dia: 24 }
+      { id: "i", aquario_id: "b", catalogo_itens: { usa_energia: true }, potencia_watts: 10, horas_uso_dia: 24 },
+      { id: "n", aquario_id: "a", catalogo_itens: { usa_energia: false }, potencia_watts: 100, horas_uso_dia: 24 }
+    ],
+    itens_energia_aquarios: [
+      { item_id: "i", posicao: 1, aquario_id: "a" },
+      { item_id: "i", posicao: 2, aquario_id: "a" },
+      { item_id: "i", posicao: 3, aquario_id: "b" },
+      { item_id: "i", posicao: 4, aquario_id: null },
+      { item_id: "n", posicao: 1, aquario_id: "a" }
     ]
   };
   const supabase = {
@@ -1102,8 +1176,8 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   columnKey("Escape");
   assert.equal(columnInput.value, "2 Blocos");
   assert.match(grid.innerHTML, /Fauna ativa<\/small><strong>7<\/strong>/);
-  assert.match(grid.innerHTML, /R\$ 7\.2/);
-  assert.match(grid.innerHTML, /7\.20 kWh/);
+  assert.match(grid.innerHTML, /R\$ 14\.4/);
+  assert.match(grid.innerHTML, /14\.40 kWh/);
   assert.match(grid.innerHTML, /class="aquarium-detail-trigger" data-detail="a"/);
   assert.match(grid.innerHTML, /aquarium-status[\s\S]*data-edit="a"[\s\S]*data-delete="a"/);
   grid.click({ target: { closest: selector => selector === "[data-edit]" ? { dataset: { edit: "a" } } : null } });
@@ -1115,7 +1189,7 @@ test("energia dos aquários considera apenas equipamentos fixos em uso", async (
   assert.equal(modalTitles[0], "Excluir A");
   grid.click({ target: { closest: selector => selector === "[data-detail]" ? { dataset: { detail: "a" } } : null } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(detailBody, /R\$ 7\.2 \/ mês/);
+  assert.match(detailBody, /R\$ 14\.4 \/ mês/);
   assert.match(detailsModal.querySelector(".modalhead h2").innerHTML, /status-ativo">Ativo/);
   assert.match(detailBody, /Observações/);
   assert.match(detailBody, /id="details-gallery"[^>]*>[\s\S]*? Galeria<\/button>/);
@@ -1497,10 +1571,10 @@ test("itens agrupam por grupo e item, separando unidades", async () => {
   });
   const base = { grupo_item: "alimentacao", subcategoria_item: "Flocos" };
   const groups = module.groupItems([
-    { ...base, marca: "A", quantidade_atual: 2, unidade_medida: "un" },
-    { ...base, subcategoria_item: "FLOCOS", marca: "B", quantidade_atual: 3, unidade_medida: "un" },
-    { ...base, quantidade_atual: 0.5, unidade_medida: "kg" },
-    { ...base, subcategoria_item: "Artêmia salina", quantidade_atual: 1, unidade_medida: "un" }
+    { ...base, marca: "A", quantidade_compra: 2, quantidade_atual: 0, unidade_medida: "un" },
+    { ...base, subcategoria_item: "FLOCOS", marca: "B", quantidade_compra: 3, unidade_medida: "un" },
+    { ...base, quantidade_compra: 0.5, unidade_medida: "kg" },
+    { ...base, subcategoria_item: "Artêmia salina", quantidade_compra: 1, unidade_medida: "un" }
   ]);
   assert.equal(groups.length, 2);
   assert.equal(groups[0].records.length, 3);
@@ -1614,7 +1688,21 @@ test("interruptores de formulário começam desligados e salvam booleanos", asyn
   assert.equal(saved.usa_energia, false);
 });
 
-test("item salva e filtra múltiplas classificações de controle", async () => {
+test("item filtra aquários e salva a compra e seus vínculos de energia", async () => {
+  const panels = [];
+  const makeNode = tag => ({
+    tag, children: [], hidden: false,
+    append(...children) { children.forEach(child => { child.parent = this; this.children.push(child); }); },
+    prepend(child) { child.parent = this; this.children.unshift(child); },
+    querySelector(selector) {
+      if (selector === "h3") return this.children.find(child => child.tag === "h3");
+      if (selector === 'input[type="file"]') return { files: [], addEventListener() {} };
+      return null;
+    },
+    querySelectorAll() {
+      return this.children.flatMap(child => child.control ? [child.control] : child.querySelectorAll());
+    }
+  });
   const elements = new Map();
   const root = {
     innerHTML: "",
@@ -1640,9 +1728,13 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   let saved;
   const catalogRows = {
     grupos_itens: [{ id: "g", chave: "equipamentos", nome: "Equipamentos", icone: "fa-plug", permite_validade: false }],
-    catalogo_itens: [{ id: "ci", grupo_id: "g", nome: "Cilindro", id_grandeza: 1, tem_validade: true }],
+    catalogo_itens: [
+      { id: "ci", grupo_id: "g", nome: "Cilindro", id_grandeza: 1, tem_validade: true, usa_energia: true },
+      { id: "sem-energia", grupo_id: "g", nome: "Pedra", id_grandeza: 1, tem_validade: false, usa_energia: false }
+    ],
     grandezas: [{ id: 1, sigla: "UN", rotulo: "Unidade (UN)", ativo: true }],
-    marcas: [], fornecedores: []
+    marcas: [], fornecedores: [],
+    itens_energia_aquarios: [{ item_id: "i", posicao: 1, aquario_id: "a" }]
   };
   const supabase = {
     from(table) {
@@ -1650,10 +1742,13 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
         select() { return this; },
         order() { return this; },
         in() { return this; },
-        update(values) { saved = values; return this; },
         eq() { return this; },
         then(resolve, reject) { return Promise.resolve({ data: table === "itens" ? items : catalogRows[table] || [], error: null }).then(resolve, reject); }
       };
+    },
+    async rpc(name, args) {
+      saved = { name, ...args };
+      return { data: "i", error: null };
     }
   };
   let form;
@@ -1665,13 +1760,13 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
       return dialog;
     }, run: action => action(), setAquariumContext() {}, state: { aquarioId: "" }, toast() {} },
     "./shared.js": {
-      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachCatalogManager() {}, attachFilterToggle() {}, enhanceCatalogSelect() {}, openCatalogList() {}, attachImagePreview() {}, brl: value => `R$ ${value}`,
+      aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }], attachCatalogManager() {}, attachFilterToggle() {}, enhanceCatalogSelect: () => ({ setAttribute() {}, addEventListener() {} }), openCatalogList() {}, attachImagePreview() {}, brl: value => `R$ ${value}`,
       dateBR: value => value, esc: value => String(value ?? ""), formModal: async options => { form = options; }, localDate() {},
       fetchCatalogOptions: async () => [],
       createSuggestionList() {}, normalizeSuggestion() {}
     },
     "./patrimonio.js": { openPatrimonio() {} }
-  }, { document: { querySelector: () => root } });
+  }, { document: { querySelector: () => root, createElement: makeNode } });
   await module.renderItens("b");
   assert.match(root.innerHTML, /id="item-filter-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="item-filters"/);
   assert.match(root.innerHTML, /id="item-filters" hidden/);
@@ -1688,36 +1783,93 @@ test("item salva e filtra múltiplas classificações de controle", async () => 
   await new Promise(resolve => setImmediate(resolve));
   dialog.click({ target: { closest: () => ({ dataset: { edit: "i" } }) } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(form.record.controle_patrimonio, true);
-  assert.equal(form.record.controle_peso, false);
-  await form.onSave({
+  assert.equal(form.fields.some(field => field.name === "natureza_estoque"), false);
+  assert.equal(form.fields.some(field => field.name === "status"), false);
+  const controls = Object.fromEntries(form.fields.map(field => {
+    const wrapper = makeNode("field");
+    const control = {
+      value: String(form.record[field.name] ?? field.value ?? ""), disabled: false, listeners: {},
+      addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); },
+      closest(selector) {
+        if (selector === ".field") return wrapper;
+        let parent = wrapper;
+        while (parent) { if (parent.hidden) return parent; parent = parent.parent; }
+        return null;
+      },
+      checkValidity() { return this.valid !== false; },
+      reportValidity() { this.reported = true; }
+    };
+    wrapper.control = control;
+    wrapper.insertAdjacentHTML = () => {};
+    return [field.name, control];
+  }));
+  const grid = {
+    querySelector(selector) { return controls[selector.match(/name="([^"]+)"/)[1]]; },
+    append() {}, before(panel) { panels.push(panel); }, remove() {}
+  };
+  const saveButton = makeNode("button");
+  const actions = {
+    children: [saveButton],
+    querySelector: () => saveButton,
+    insertBefore(button, before) { this.children.splice(this.children.indexOf(before), 0, button); }
+  };
+  const formNode = {
+    querySelector: selector => selector === ".formgrid" ? grid : actions,
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  const aquariumSearch = {};
+  form.onOpen({
+    querySelector(selector) {
+      if (selector === "form") return formNode;
+      if (selector === ".formgrid") return grid;
+      if (selector === '[data-search-select="aquario_id"]') return aquariumSearch;
+      return controls[selector.match(/name="([^"]+)"/)[1]];
+    }
+  });
+  const next = actions.children.find(button => button.textContent === "Próximo");
+  assert.equal(next.hidden, false);
+  assert.equal(saveButton.hidden, true);
+  controls.item_catalogo_id.value = "sem-energia";
+  controls.item_catalogo_id.listeners.change.forEach(callback => callback());
+  assert.equal(next.hidden, true);
+  assert.equal(saveButton.hidden, false);
+  assert.equal(aquariumSearch.disabled, false);
+  controls.item_catalogo_id.value = "ci";
+  controls.item_catalogo_id.listeners.change.forEach(callback => callback());
+  assert.equal(next.hidden, false);
+  assert.equal(aquariumSearch.disabled, true);
+  controls.quantidade_atual.valid = false;
+  next.onclick();
+  assert.equal(controls.quantidade_atual.reported, true);
+  controls.quantidade_atual.valid = true;
+  next.onclick();
+  assert.equal(panels[1].querySelector("h3").textContent, "2. Consumo energético");
+  const modalRoot = {
+    querySelector: () => ({ files: [] }),
+    querySelectorAll: () => [{ value: "b" }],
+    remove() {}
+  };
+  const values = {
     grupo_catalogo_id: "g", item_catalogo_id: "ci",
-    marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
-    custo_unitario: 0, custo_aquisicao: 0,
-    quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
-    data_validade: "2027-02-01",
-    controle_patrimonio: true, controle_peso: true
-  }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
-  assert.equal(saved.data_validade, "2027-02-01");
-  assert.deepEqual(Array.from(saved.controles_item), ["patrimonio", "peso"]);
-  assert.equal("quantidade_atual" in saved, false);
-  assert.equal("controle_patrimonio" in saved, false);
+    marca_id: null, fornecedor_id: null, custo_unitario: 0, custo_aquisicao: 0,
+    quantidade_atual: 1, potencia_watts: "12", horas_uso_dia: "8",
+    data_validade: "2027-02-01"
+  };
+  await form.onSave({ ...values }, form.record, modalRoot);
+  assert.equal(saved.name, "salvar_item_compra");
+  assert.equal(saved.p_dados.data_validade, "2027-02-01");
+  assert.equal(saved.p_dados.potencia_watts, "12");
+  assert.equal(saved.p_dados.aquario_id, null);
+  assert.deepEqual(Array.from(saved.p_aquarios), ["b"]);
+  assert.equal("quantidade_atual" in saved.p_dados, false);
+  await assert.rejects(() => form.onSave({ ...values }, { ...form.record, quantidade_compra: 1.5 }, modalRoot), /inteiro positivo/);
   catalogRows.catalogo_itens[0].tem_validade = false;
-  await form.onSave({
-    grupo_catalogo_id: "g", item_catalogo_id: "ci",
-    marca_id: null, fornecedor_id: null, natureza_estoque: "fixo",
-    custo_unitario: 0, custo_aquisicao: 0, data_validade: "2028-01-01",
-    quantidade_atual: 1, unidade_medida: "un", tem_dimensao: false,
-    controle_patrimonio: true, controle_peso: true
-  }, form.record, { querySelector: () => ({ files: [] }), remove() {} });
-  assert.equal(saved.data_validade, "2027-01-01");
-  items[0].controles_item = saved.controles_item;
-  elements.get("#item-control").value = "controle-peso";
-  await elements.get("#item-control").onchange();
-  assert.match(elements.get("#item-rows").innerHTML, /Cilindro/);
-  elements.get("#item-control").value = "controle-volume";
-  await elements.get("#item-control").onchange();
-  assert.doesNotMatch(elements.get("#item-rows").innerHTML, /Cilindro/);
+  catalogRows.catalogo_itens[0].usa_energia = false;
+  await form.onSave({ ...values, aquario_id: "a" }, form.record, modalRoot);
+  assert.equal(saved.p_dados.data_validade, "2027-01-01");
+  assert.equal(saved.p_dados.aquario_id, "a");
+  assert.equal("potencia_watts" in saved.p_dados, false);
+  assert.equal(saved.p_aquarios, null);
 });
 
 test("central de notificações contabiliza, marca e exclui sem incluir avisos expirados", async () => {
