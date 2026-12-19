@@ -51,8 +51,8 @@ export function itemBalances(records) {
 
 async function loadItemCatalogs() {
   const [groupResult, itemResult, measureResult, brandResult, supplierResult] = await Promise.all([
-    supabase.from("grupos_itens").select("id,chave,nome,icone,permite_validade").order("nome"),
-    supabase.from("catalogo_itens").select("id,grupo_id,nome,id_grandeza").order("nome"),
+    supabase.from("grupos_itens").select("id,chave,nome,icone").order("nome"),
+    supabase.from("catalogo_itens").select("id,grupo_id,nome,id_grandeza,tem_validade,usa_energia").order("nome"),
     supabase.from("grandezas").select("id,sigla,rotulo,ativo").order("rotulo"),
     supabase.from("marcas").select("id,nome").order("nome"),
     supabase.from("fornecedores").select("id,nome").order("nome")
@@ -107,10 +107,10 @@ function openTaxonomyManager(type, parentId = "", select) {
   const edit = (existing, dialog) => {
     dialog.remove();
     const fields = [{ name: "nome", label: `Nome do ${singular[type]}`, required: true }];
-    const record = existing ? { nome: existing.nome, id_grandeza: existing.id_grandeza } : {};
+    const record = existing ? { nome: existing.nome, id_grandeza: existing.id_grandeza,
+      tem_validade: existing.tem_validade, usa_energia: existing.usa_energia } : {};
     if (!existing && type === "grupo") fields.push(
-      { name: "item", label: "Primeiro item", required: true },
-      { name: "permite_validade", label: "Controlar validade dos itens deste grupo", type: "checkbox" }
+      { name: "item", label: "Primeiro item", required: true }
     );
     if (!existing && type === "item") {
       fields.unshift({ name: "grupo_id", label: "Grupo", type: "select", required: true,
@@ -123,6 +123,10 @@ function openTaxonomyManager(type, parentId = "", select) {
           .filter(measure => measure.ativo || measure.id === existing?.id_grandeza)
           .map(measure => ({ value: measure.id, label: measure.rotulo })) });
     }
+    if (type === "item") fields.push(
+      { name: "tem_validade", label: "Controlar a validade desse item?", type: "switch", value: false, fullWidth: true },
+      { name: "usa_energia", label: "Esse item usa energia?", type: "switch", value: false, fullWidth: true }
+    );
     void formModal({
       title: existing ? `Editar ${singular[type]}` : `Novo ${singular[type]}`,
       fields, record,
@@ -136,13 +140,14 @@ function openTaxonomyManager(type, parentId = "", select) {
         if (type === "item") {
           result = await supabase.rpc("salvar_item_catalogo_com_grandeza", {
             p_id: existing?.id || null, p_grupo_id: values.grupo_id || parentId || null,
-            p_nome: name, p_id_grandeza: values.id_grandeza
+            p_nome: name, p_id_grandeza: values.id_grandeza,
+            p_tem_validade: values.tem_validade, p_usa_energia: values.usa_energia
           });
         } else if (existing) {
           result = await supabase.rpc("renomear_catalogo_item", { p_tipo: type, p_id: existing.id, p_nome: name });
         } else {
           result = await supabase.rpc("criar_grupo_catalogo_com_grandeza", {
-            p_nome: name, p_item: values.item, p_permite_validade: values.permite_validade || false,
+            p_nome: name, p_item: values.item, p_permite_validade: false,
             p_id_grandeza: values.id_grandeza
           });
         }
@@ -400,7 +405,7 @@ export async function renderItens(initialAquariumId = "") {
         attachImagePreview(fileField.querySelector('input[type="file"]'));
 
         const toggle = () => {
-          const permitsValidity = Boolean(groupById(groupInput.value)?.permite_validade);
+          const permitsValidity = Boolean(catalogItemById(itemInput.value)?.tem_validade);
           const hasValidity = permitsValidity && Boolean(validity.value);
           validity.closest(".field").hidden = !permitsValidity;
           if (hasValidity) {
@@ -420,6 +425,7 @@ export async function renderItens(initialAquariumId = "") {
         };
         nature.onchange = toggle;
         groupInput.addEventListener("change", toggle);
+        itemInput.addEventListener("change", toggle);
         validity.addEventListener("change", toggle);
         modalRoot.querySelector('[name="tem_dimensao"]').onchange = toggle;
         toggle();
@@ -529,7 +535,9 @@ export async function renderItens(initialAquariumId = "") {
         ["grupo_item", "subcategoria_item", "marca", "modelo", "local_compra_vendedor"].forEach(name => {
           values[name] = values[name]?.trim() || null;
         });
-        if (!selectedGroup.permite_validade) values.data_validade = null;
+        if (!selectedItem.tem_validade) {
+          values.data_validade = record.id && record.item_catalogo_id === selectedItem.id ? record.data_validade : null;
+        }
         if (values.data_validade) values.natureza_estoque = "consumivel";
         const purchaseQuantity = Number(record.id ? record.quantidade_compra : values.quantidade_atual);
         const total = values.custo_aquisicao === null ? null : Number(values.custo_aquisicao);

@@ -1507,10 +1507,10 @@ test("itens agrupam por grupo e item, separando unidades", async () => {
   assert.equal(module.itemBalances(groups[0].records), "5 un · 0.5 kg");
 });
 
-test("gerenciador de itens mostra e salva a unidade de medida", async () => {
+test("gerenciador de itens salva unidade, validade e energia por item", async () => {
   const rows = {
     grupos_itens: [{ id: "g", nome: "Equipamentos" }],
-    catalogo_itens: [{ id: "i", grupo_id: "g", nome: "Aquecedor", id_grandeza: 1 }],
+    catalogo_itens: [{ id: "i", grupo_id: "g", nome: "Aquecedor", id_grandeza: 1, tem_validade: true, usa_energia: false }],
     grandezas: [
       { id: 1, sigla: "UN", rotulo: "Unidade (UN)", ativo: true },
       { id: 2, sigla: "KG", rotulo: "Quilograma (KG)", ativo: true }
@@ -1549,23 +1549,69 @@ test("gerenciador de itens mostra e salva a unidade de medida", async () => {
   assert.equal(unit.required, true);
   assert.equal(unit.type, "search-select");
   assert.equal(unit.options[1].label, "Quilograma (KG)");
+  assert.equal(form.fields.find(field => field.name === "tem_validade").type, "switch");
+  assert.equal(form.fields.find(field => field.name === "usa_energia").value, false);
   await assert.rejects(() => form.onSave({ nome: "Filtro", grupo_id: "g" }, {}, {}), /unidade de medida/);
   assert.equal(calls.length, 0);
-  await form.onSave({ nome: "Filtro", grupo_id: "g", id_grandeza: "2" }, {}, { remove() {} });
+  await form.onSave({ nome: "Filtro", grupo_id: "g", id_grandeza: "2", tem_validade: false, usa_energia: true }, {}, { remove() {} });
   assert.equal(calls[0].name, "salvar_item_catalogo_com_grandeza");
   assert.equal(calls[0].args.p_id, null);
   assert.equal(calls[0].args.p_id_grandeza, "2");
+  assert.equal(calls[0].args.p_tem_validade, false);
+  assert.equal(calls[0].args.p_usa_energia, true);
   list.onEdit(list.rows[0], { remove() {} });
   assert.equal(form.record.nome, "Aquecedor");
   assert.equal(form.record.id_grandeza, 1);
-  await form.onSave({ nome: "Aquecedor novo", id_grandeza: "2" }, {}, { remove() {} });
+  assert.equal(form.record.tem_validade, true);
+  assert.equal(form.record.usa_energia, false);
+  await form.onSave({ nome: "Aquecedor novo", id_grandeza: "2", tem_validade: true, usa_energia: false }, {}, { remove() {} });
   assert.equal(calls[1].args.p_id, "i");
   assert.equal(calls[1].args.p_id_grandeza, "2");
+  assert.equal(calls[1].args.p_tem_validade, true);
+  assert.equal(calls[1].args.p_usa_energia, false);
   module.openTaxonomyManager("grupo");
   list.onAdd({ remove() {} });
   assert.equal(form.fields.find(field => field.name === "id_grandeza").required, true);
+  assert.equal(form.fields.some(field => field.name === "permite_validade"), false);
   await form.onSave({ nome: "Novo grupo", item: "Primeiro", id_grandeza: "1" }, {}, { remove() {} });
   assert.equal(calls[2].name, "criar_grupo_catalogo_com_grandeza");
+  assert.equal(calls[2].args.p_permite_validade, false);
+});
+
+test("interruptores de formulário começam desligados e salvam booleanos", async () => {
+  const controls = { tem_validade: { checked: false }, usa_energia: { checked: false } };
+  const button = { dataset: {}, textContent: "Salvar", isConnected: true };
+  const form = {
+    elements: { namedItem: name => controls[name] },
+    querySelector: () => button, reportValidity: () => true,
+    addEventListener(name, callback) { this[name] = callback; }
+  };
+  let markup;
+  let saved;
+  const module = await loadModule("../js/modules/shared.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": {
+      modal: (_title, body) => { markup = body; return { querySelector: () => form, querySelectorAll: () => [] }; },
+      run: action => action(), state: {}, toast() {}
+    }
+  });
+  await module.formModal({
+    title: "Teste",
+    fields: [
+      { name: "tem_validade", label: "Controlar a validade desse item?", type: "switch", value: false },
+      { name: "usa_energia", label: "Esse item usa energia?", type: "switch", value: false }
+    ],
+    onSave: values => { saved = values; }
+  });
+  assert.equal((markup.match(/role="switch"/g) || []).length, 2);
+  assert.doesNotMatch(markup, / checked/);
+  await form.submit({ preventDefault() {} });
+  assert.equal(saved.tem_validade, false);
+  assert.equal(saved.usa_energia, false);
+  controls.tem_validade.checked = true;
+  await form.submit({ preventDefault() {} });
+  assert.equal(saved.tem_validade, true);
+  assert.equal(saved.usa_energia, false);
 });
 
 test("item salva e filtra múltiplas classificações de controle", async () => {

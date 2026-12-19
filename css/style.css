@@ -84,6 +84,16 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .record-form .form-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 .checkbox-field{display:flex;align-items:center;gap:9px;min-height:44px}
 .checkbox-field input{width:auto;accent-color:var(--cyan)}
+.catalog-switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;width:max-content;min-height:44px}
+.catalog-switch input{position:absolute;opacity:0;width:1px;height:1px;padding:0;border:0}
+.catalog-switch-track{position:relative;width:51px;height:31px;border-radius:31px;background:#667783;transition:background-color .25s ease}
+.catalog-switch-track::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px #0003;transition:transform .25s ease}
+.catalog-switch input:checked+.catalog-switch-track{background:#34c759}
+.catalog-switch input:checked+.catalog-switch-track::after{transform:translateX(20px)}
+.catalog-switch input:focus-visible+.catalog-switch-track{outline:2px solid var(--cyan);outline-offset:3px}
+.catalog-switch-status span:last-child,.catalog-switch input:checked~.catalog-switch-status span:first-child{display:none}
+.catalog-switch input:checked~.catalog-switch-status span:last-child{display:inline}
+@media (prefers-reduced-motion:reduce){.catalog-switch-track,.catalog-switch-track::after{transition:none}}
 .searchable-field input[list]{width:100%}
 .item-suggestion-field{position:relative}
 .item-suggestions{position:absolute;z-index:5;top:100%;left:0;right:0;max-height:210px;overflow:auto;background:#102231;border:1px solid #345065;border-radius:10px;box-shadow:0 10px 24px #0008}

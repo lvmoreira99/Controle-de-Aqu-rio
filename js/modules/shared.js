@@ -613,6 +613,15 @@ function fieldMarkup(field, record, modalId) {
     </label>`;
   }
 
+  if (field.type === "switch") {
+    return `<div class="field${layout}"><label for="${modalId}-${field.name}">${esc(field.label)}</label>
+      <label class="catalog-switch">
+        <input id="${modalId}-${field.name}" name="${field.name}" type="checkbox" role="switch" ${value ? "checked" : ""}>
+        <span class="catalog-switch-track" aria-hidden="true"></span>
+        <span class="catalog-switch-status" aria-hidden="true"><span>Não</span><span>Sim</span></span>
+      </label></div>`;
+  }
+
   return `<div class="field${layout}">${label}<input id="${modalId}-${field.name}" name="${field.name}"
     type="${field.type || "text"}" value="${esc(value)}" placeholder="${esc(field.placeholder || "")}" ${required}
     ${field.step ? `step="${esc(field.step)}"` : ""}
@@ -673,7 +682,7 @@ export async function formModal({
     const values = {};
     preparedFields.forEach(field => {
       const control = form.elements.namedItem(field.name);
-      if (field.type === "checkbox") {
+      if (field.type === "checkbox" || field.type === "switch") {
         values[field.name] = control.checked;
       } else {
         const value = control.value;
