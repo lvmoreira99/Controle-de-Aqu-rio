@@ -41,6 +41,15 @@ test("módulos alterados possuem sintaxe válida", async () => {
   new vm.Script(await readFile(new URL("../sw.js", import.meta.url), "utf8"));
 });
 
+test("favicon aponta para a logo e está incluído no cache offline", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const logo = await readFile(new URL("../icons/logo.svg", import.meta.url), "utf8");
+  const serviceWorker = await readFile(new URL("../sw.js", import.meta.url), "utf8");
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\/icons\/logo\.svg">/);
+  assert.match(logo, /<svg\b[\s\S]*<path\b/);
+  assert.match(serviceWorker, /["']\.\/icons\/logo\.svg["']/);
+});
+
 test("alternar filtros preserva valores e atualiza estado acessível e ícone", async () => {
   const shared = await loadModule("../js/modules/shared.js", {
     "../supabaseClient.js": { supabase: {} },

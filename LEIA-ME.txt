@@ -11,7 +11,7 @@ EXECUÇÃO
 7. Em Minha Conta, abaixo da Zona de perigo, a versão do app identifica os arquivos da interface carregados. A cada atualização, incremente igualmente APP_VERSION em js/modules/configuracoes.js e a versão do cache em sw.js; o teste de regressão verifica a correspondência.
 
 SUPABASE
-- A migration supabase/migrations/20261219210000_compras_e_energia_por_aquario.sql está preparada, mas ainda não foi aplicada ao projeto remoto. A interface v71 depende dela e não deve ser publicada antes da aplicação.
+- A migration supabase/migrations/20261219210000_compras_e_energia_por_aquario.sql foi aplicada pelo SQL Editor e registrada no histórico como versão 20261219210000, na mesma transação. A interface v71 depende dela.
 - As migrations antigas listadas abaixo descrevem o histórico do banco; as regras atuais de itens e estoque estão na seção VALIDAÇÕES E DADOS.
 - O cliente usa a URL e a chave publishable configuradas em js/supabaseClient.js. A chave publishable é pública; nunca coloque chaves service_role, senhas ou segredos VAPID no frontend.
 - Configure os provedores de e-mail/senha e Google OAuth no projeto Supabase, incluindo as URLs de redirecionamento da hospedagem.
