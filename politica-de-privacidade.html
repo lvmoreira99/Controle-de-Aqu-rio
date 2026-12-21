@@ -20,61 +20,120 @@
       <details>
         <summary>Nesta página</summary>
         <nav aria-label="Seções">
-          <a href="#dados">Cadastro e registros</a>
-          <a href="#armazenamento">Armazenamento e proteção</a>
-          <a href="#fotos">Fotos e câmera</a>
-          <a href="#avisos">Notificações</a>
-          <a href="#fornecedores">Serviços externos</a>
-          <a href="#direitos">Seus direitos e opções</a>
-          <a href="#exclusao">Retenção e exclusão</a>
-          <a href="#contato">Responsável e contato</a>
+          <a href="#secao-1">Identificação e contato</a>
+          <a href="#secao-2">Dados que tratamos</a>
+          <a href="#secao-3">Câmera, arquivos e permissões</a>
+          <a href="#secao-4">Finalidades do tratamento</a>
+          <a href="#secao-5">Bases e escolhas do usuário</a>
+          <a href="#secao-6">Onde os dados são armazenados e fornecedores</a>
+          <a href="#secao-7">Compartilhamento e ausência de venda</a>
+          <a href="#secao-8">Transferência internacional</a>
+          <a href="#secao-9">Armazenamento local, cache e exportações</a>
+          <a href="#secao-10">Notificações</a>
+          <a href="#secao-11">Segurança</a>
+          <a href="#secao-12">Retenção e exclusão</a>
+          <a href="#secao-13">Direitos do titular</a>
+          <a href="#secao-14">Crianças e adolescentes</a>
+          <a href="#secao-15">Alterações desta política</a>
+          <a href="#secao-16">Legislação e foro</a>
         </nav>
       </details>
     </aside>
     <main>
       <h1>Política de Privacidade</h1>
       <time datetime="2026-12-21">Atualização em 21 de dezembro de 2026</time>
-      <p class="lead">Ao criar uma conta, você informa seus dados de cadastro. Depois, escolhe quais aquários, medições, despesas e imagens quer registrar. Veja onde essas informações ficam e como acessá-las ou apagá-las.</p>
-      <section id="dados">
-        <h2>Cadastro e registros</h2>
-        <p><strong>Conta.</strong> Usamos nome completo, telefone, e-mail e um identificador de usuário para manter seu perfil e associar seus registros à conta. O telefone é obrigatório para completar o perfil. O Supabase Auth processa a senha quando você escolhe essa forma de acesso. Se entrar com o Google, o serviço de autenticação recebe dados de identificação da sua conta Google.</p>
-        <p><strong>Histórico dos aquários.</strong> Conforme o que você preencher, guardamos características dos aquários, anotações, fotos, fauna e flora, movimentações, parâmetros da água, faixas ideais e rotinas realizadas ou pendentes. São esses registros que permitem acompanhar mudanças ao longo do tempo.</p>
-        <p><strong>Estoque e despesas.</strong> Itens, marcas, fornecedores, compras, quantidades, validades, custos, potência dos equipamentos e tarifa de energia alimentam os controles de estoque, relatórios e estimativas de consumo. Evite incluir informações pessoais de terceiros em campos livres.</p>
+      <p class="lead">Veja quais dados ficam na sua conta, como o aplicativo usa suas imagens e como consultar, corrigir ou excluir seus registros.</p>
+      <section id="secao-1">
+        <h2>Identificação e contato</h2>
+        <p>Esta Política de Privacidade explica como o aplicativo Controle de Aquário coleta, utiliza, armazena, compartilha e protege informações relacionadas aos seus usuários.</p>
+        <p>Controlador dos dados: Leandro Moreira Vieira, pessoa física.</p>
+        <p>Contato para assuntos de privacidade e proteção de dados: <a href="mailto:contato@pettricor.com.br">contato@pettricor.com.br</a> (contato principal) e <a href="mailto:lvmoreira99@gmail.com">lvmoreira99@gmail.com</a>.</p>
+        <p>Esta política aplica-se ao aplicativo Controle de Aquário e aos serviços digitais associados operados pelo responsável acima identificado. O nome “AquaManager”, quando presente em identificadores técnicos internos, refere-se a componentes legados do projeto e não altera o nome do produto. Consulte também os <a href="/termos-de-servico">Termos de Serviço</a>.</p>
       </section>
-      <section id="armazenamento">
-        <h2>Armazenamento e proteção</h2>
-        <p>O banco de dados PostgreSQL do Supabase armazena os registros da conta. Políticas de acesso por linha restringem a consulta e a alteração de registros pessoais conforme o usuário autenticado. As funções de exclusão no servidor usam permissões específicas para remover dados e arquivos.</p>
-        <p>O navegador mantém a sessão para que você continue conectado, salva a preferência de colunas da grade de aquários e guarda arquivos do aplicativo em cache. Em aparelhos compartilhados, use a opção Sair ao terminar.</p>
+      <section id="secao-2">
+        <h2>Dados que tratamos</h2>
+        <p>O aplicativo permite que o próprio usuário cadastre e gerencie informações sobre seus aquários. Por isso, além dos dados necessários à criação e manutenção da conta, são tratados os dados que o usuário decide inserir. O conteúdo cadastrado pode incluir informações pessoais ou comerciais incidentalmente inseridas nos campos livres, como observações, nomes de fornecedores e locais de compra.</p>
+        <p>2.1. Cadastro e conta: nome, endereço de e-mail, telefone, identificador técnico da conta e informações de autenticação. O acesso pode ocorrer por e-mail e senha ou por autenticação com uma conta Google. A senha é processada pelo serviço de autenticação do Supabase. O código do aplicativo não grava a senha em texto simples nas tabelas de perfil.</p>
+        <p>2.2. Aquários: nome do aquário, tipo e categoria de água, comprimento, largura, altura, litragem calculada, tipo de filtragem, data de montagem, status, custo de aquisição, previsão de troca parcial de água, observações e fotografia de capa.</p>
+        <p>2.3. Fauna e flora: nomes populares e científicos, categoria (como peixe, coral, invertebrado, planta, anfíbio ou réptil), quantidades, aquário associado, custos, tipo e data de entrada, status, data e motivo de saída, observações, fotografias, saldos, entradas e registros de movimentação, transferência ou baixa.</p>
+        <p>2.4. Parâmetros da água: data e hora das medições, temperatura, pH, amônia, nitrito, nitrato, GH, KH, fosfato, CO₂, salinidade, cálcio, magnésio, reserva alcalina, oxigênio dissolvido, potássio, ferro, TDS e cloro, além de observações e faixas ideais configuradas para cada aquário.</p>
+        <p>2.5. Itens, compras e estoque: grupos e nomes de itens, subcategorias, marca, modelo, unidade de medida, quantidade, custo unitário e total, custo de aquisição, data da compra e inclusão, validade quando aplicável, vendedor ou fornecedor, fotografia, observações, potência em watts, horas de uso por dia e associação de unidades a aquários para estimativas de consumo energético.</p>
+        <p>2.6. Financeiro e preferências: despesas e custos de manutenção, medicamentos, mídias e refis, ajustes de energia e outros lançamentos. Descrição, valor, data, aquário relacionado, fornecedor e observações. Tarifa de energia por kWh e moeda utilizada nas configurações.</p>
+        <p>2.7. Rotinas e histórico: tipo e título da rotina, aquário relacionado, percentual e volume de água substituída quando aplicável, data de referência, frequência, status, datas previstas e de conclusão, data final e observações. O aplicativo também mantém registros de execução das rotinas.</p>
+        <p>2.8. Notificações internas: tipo, título, mensagem, aquário relacionado, metadados técnicos do aviso, data de criação e data de leitura. Os avisos são relacionados a eventos como ciclagem, parâmetros fora das faixas configuradas, validade de itens, estoque baixo e rotinas.</p>
+        <p>2.9. Fotografias e arquivos de imagem: imagens que o usuário escolhe capturar com a câmera ou selecionar no dispositivo para associar a aquários, galeria, fauna e itens. O projeto aceita imagens JPG, PNG e WEBP de até 5 MB por arquivo. Também são armazenados identificadores/caminhos e, quando informados, título, descrição e data da fotografia.</p>
+        <p>2.10. Dados técnicos e de uso: para que a aplicação e seus serviços funcionem, requisições à infraestrutura, ao provedor de autenticação e às redes de distribuição de bibliotecas podem transmitir informações técnicas usuais, como endereço IP, data e hora da requisição, informações do navegador, sistema e dispositivo, além de identificadores de sessão. O código analisado não implementa uma ferramenta própria de analytics, perfil comportamental ou rastreamento publicitário. A retenção de registros técnicos mantidos pelos provedores segue as configurações e políticas desses fornecedores.</p>
       </section>
-      <section id="fotos">
-        <h2>Fotos e câmera</h2>
-        <p>Você pode selecionar imagens ou autorizar a câmera do navegador para tirar uma foto, sem áudio. A permissão pode ser revogada nas configurações do site. Ainda é possível escolher um arquivo sem usar a câmera.</p>
-        <p>As fotos de aquários, galeria, fauna e itens são enviadas ao espaço privado de arquivos do Supabase Storage. O aplicativo aceita JPG, PNG e WebP de até 5 MB por imagem. O caminho inclui o identificador da conta e uma versão do nome do arquivo. A imagem pode conter metadados de origem.</p>
-        <p>Para exibir uma imagem, o aplicativo gera um link temporário válido por uma hora. Quem tiver o link poderá abrir a foto durante esse período. Evite compartilhá-lo.</p>
+      <section id="secao-3">
+        <h2>Câmera, arquivos e permissões</h2>
+        <p>O acesso à câmera não é contínuo nem ocorre automaticamente. Ele é solicitado quando o usuário escolhe a opção de fotografar dentro do aplicativo. A câmera é utilizada para capturar uma imagem, sem solicitação de áudio ou gravação de som. O usuário também pode optar por selecionar uma imagem já existente no dispositivo.</p>
+        <p>Você pode negar ou revogar a permissão da câmera no navegador e selecionar um arquivo. A captura usa vídeo sem áudio. Ao enviar uma imagem, o aplicativo inclui no caminho do arquivo o identificador da conta e uma versão do nome original. A imagem pode conter metadados de origem.</p>
       </section>
-      <section id="avisos">
+      <section id="secao-4">
+        <h2>Finalidades do tratamento</h2>
+        <p>Tratamos os dados para: criar, autenticar e administrar contas. Permitir o acesso individual do usuário aos seus registros. Cadastrar e organizar aquários, fauna, flora, parâmetros, itens, compras, custos e rotinas. Calcular litragem e estimativas de consumo energético. Gerar alertas internos e históricos. Armazenar e exibir fotografias escolhidas pelo usuário. Permitir a geração de relatórios e exportações solicitadas pelo próprio usuário. Manter a segurança, integridade e funcionamento do aplicativo. Atender solicitações, exercer direitos e cumprir obrigações legais aplicáveis.</p>
+      </section>
+      <section id="secao-5">
+        <h2>Bases e escolhas do usuário</h2>
+        <p>O tratamento ocorre, conforme a finalidade concreta, para executar as funcionalidades e os serviços solicitados pelo usuário, atender obrigações legais ou regulatórias, proteger o funcionamento e a segurança do serviço e, quando necessário, mediante consentimento ou outra hipótese legal aplicável prevista na Lei nº 13.709/2018 (LGPD).</p>
+        <p>O fornecimento de nome, e-mail e telefone é necessário para os fluxos de cadastro e utilização da conta implementados na versão analisada. O fornecimento de dados sobre aquários, animais, plantas, itens, medições, despesas, rotinas e fotografias é opcional e depende das funcionalidades que o usuário decide utilizar.</p>
+      </section>
+      <section id="secao-6">
+        <h2>Onde os dados são armazenados e fornecedores</h2>
+        <p>Os dados de conta, registros e imagens são processados por infraestrutura do Supabase, utilizada pelo projeto para autenticação, banco de dados e armazenamento de arquivos. O projeto utiliza um bucket privado denominado aquamanager-media. As imagens são organizadas em caminhos associados ao identificador da conta e exibidas por URLs assinadas com validade configurada de uma hora.</p>
+        <p>Quando o usuário escolhe entrar com Google, o fluxo de autenticação utiliza o Google como provedor de identidade. O Google processa os dados necessários à autenticação e retorna ao serviço de autenticação as informações disponibilizadas pelo fluxo autorizado.</p>
+        <p>A interface também carrega bibliotecas e recursos técnicos de terceiros por meio de Google Fonts, Tailwind CSS, esm.sh, cdnjs e jsDelivr (incluindo bibliotecas de interface, ícones e gráficos). Ao solicitar esses recursos, o navegador se comunica com os respectivos fornecedores e pode transmitir dados técnicos de conexão, como endereço IP e cabeçalhos do navegador. Esses fornecedores não recebem, por esse simples carregamento, os registros privados do aquário armazenados no banco de dados.</p>
+        <p>A hospedagem do site também pode processar dados técnicos das conexões. No formulário público de exclusão, o Cloudflare Turnstile verifica a interação com o navegador para prevenir abusos. A Resend recebe o endereço do destinatário e o conteúdo dos e-mails de confirmação e conclusão da exclusão.</p>
+      </section>
+      <section id="secao-7">
+        <h2>Compartilhamento e ausência de venda</h2>
+        <p>Não identificamos no código analisado funcionalidades de venda, aluguel ou compartilhamento dos dados cadastrados para publicidade comportamental. Também não identificamos SDK de anúncios ou ferramenta própria de analytics.</p>
+        <p>Os dados podem ser processados pelos fornecedores de infraestrutura e autenticação descritos nesta política, estritamente na medida necessária para disponibilizar o aplicativo, armazenar os registros, autenticar o usuário e entregar os recursos técnicos. O Google participa do fluxo quando o usuário escolhe autenticar-se com Google. Os dados também poderão ser fornecidos a autoridades ou terceiros quando houver obrigação legal, ordem válida ou necessidade de exercício regular de direitos, observados os limites da legislação.</p>
+        <p>O aplicativo não disponibiliza, na versão analisada, uma função para publicar publicamente os registros privados de aquários ou compartilhar automaticamente esses registros com outros usuários.</p>
+      </section>
+      <section id="secao-8">
+        <h2>Transferência internacional</h2>
+        <p>Como são utilizados fornecedores de infraestrutura e recursos técnicos de terceiros, alguns tratamentos podem ocorrer em servidores localizados fora do Brasil ou envolver acesso internacional por esses fornecedores. Quando houver transferência internacional de dados pessoais, o responsável deverá observar os requisitos da LGPD e da regulamentação aplicável da ANPD.</p>
+      </section>
+      <section id="secao-9">
+        <h2>Armazenamento local, cache e exportações</h2>
+        <p>O aplicativo utiliza armazenamento do navegador para manter a sessão de autenticação conforme a configuração do cliente Supabase e para guardar uma preferência local de apresentação da grade de aquários. Também utiliza armazenamento temporário de sessão em fluxos de recuperação de acesso.</p>
+        <p>O PWA utiliza um service worker para armazenar em cache arquivos da interface e permitir o carregamento da estrutura do aplicativo em determinadas situações sem conexão. Esse cache de funcionamento não equivale a uma cópia offline completa dos registros da conta: a consulta e a gravação de dados dependem dos serviços remotos e da conectividade disponível.</p>
+        <p>As funções de exportação JSON e CSV e a geração da ficha técnica em PDF são iniciadas pelo usuário. Os arquivos gerados são entregues ao navegador para impressão ou salvamento pelo próprio usuário. O responsável pelo aplicativo não recebe automaticamente uma cópia dessas exportações por meio dessas funções.</p>
+      </section>
+      <section id="secao-10">
         <h2>Notificações</h2>
-        <p>O sino no aplicativo mostra notificações dos últimos sete dias, incluindo avisos relacionados às rotinas e aos parâmetros da água. A conta guarda os avisos e seu estado de leitura. A consulta ocorre enquanto o aplicativo está aberto e dispensa permissão de notificações do sistema. Os e-mails de conta e exclusão são enviados separadamente.</p>
+        <p>O sino exibe notificações internas dos últimos sete dias e consulta o servidor enquanto o aplicativo está aberto. A conta registra o estado de leitura dos avisos.</p>
+        <p>Esses avisos dispensam a permissão de notificações do dispositivo. O aplicativo não envia notificações push. As mensagens de autenticação e de exclusão de conta são enviadas separadamente por e-mail.</p>
       </section>
-      <section id="fornecedores">
-        <h2>Serviços externos</h2>
-        <p>Além do Supabase e do login opcional pelo Google, usamos o Cloudflare Turnstile para verificar solicitações públicas de exclusão. A Resend recebe o e-mail de destino e o conteúdo das mensagens de confirmação e conclusão da exclusão.</p>
-        <p>Para carregar fontes, ícones, gráficos e bibliotecas, o navegador se conecta a Google Fonts, cdnjs, jsDelivr, Tailwind CSS e esm.sh. Essas conexões e a verificação de segurança expõem dados técnicos, como endereço IP e informações do navegador, aos serviços acionados.</p>
+      <section id="secao-11">
+        <h2>Segurança</h2>
+        <p>O projeto utiliza conexão HTTPS com o Supabase, autenticação de usuários, políticas de segurança em nível de linha (RLS) no banco de dados e regras de acesso ao bucket privado para restringir os registros e arquivos ao respectivo usuário autenticado. As imagens são acessadas por links assinados válidos por uma hora. Quem receber o link poderá abrir a imagem nesse período.</p>
+        <p>São adotadas medidas técnicas compatíveis com a arquitetura implementada para reduzir acesso indevido, mas nenhum sistema conectado à internet pode garantir segurança absoluta. O usuário deve manter suas credenciais em sigilo, utilizar dispositivo protegido e comunicar qualquer suspeita de acesso não autorizado pelo canal de contato indicado nesta política.</p>
       </section>
-      <section id="direitos">
-        <h2>Seus direitos e opções</h2>
-        <p>A <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">LGPD</a> prevê direitos de confirmação de tratamento, acesso, correção, informação sobre compartilhamento e portabilidade conforme a regulamentação. Você também pode pedir anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.</p>
-        <p>Quando o tratamento depender de consentimento, você pode pedir informações sobre a recusa e suas consequências, revogar o consentimento e solicitar a eliminação dos dados, observadas as hipóteses legais de conservação. Você pode apresentar petição à ANPD.</p>
-        <p>Em <strong>Minha Conta</strong>, consulte seu perfil, corrija nome e telefone ou exporte registros em JSON e CSV. O e-mail é somente para leitura. Guarde os arquivos exportados em um local seguro.</p>
-      </section>
-      <section id="exclusao">
+      <section id="secao-12">
         <h2>Retenção e exclusão</h2>
-        <p>Os registros vinculados à sua conta ficam disponíveis enquanto forem mantidos no serviço. Para apagar a conta, use a Zona de perigo em Minha Conta ou <a href="/excluir-conta">solicite a exclusão pelo navegador</a>. No pedido público, abra o link enviado ao e-mail cadastrado e confirme. O link expira 24 horas após o pedido.</p>
-        <p>A exclusão remove a conta, o perfil, as imagens e os registros associados. Se houver falha, o processamento pode ser retomado automaticamente. A fila de e-mails usa o endereço cifrado e identificadores de verificação. A rotina de limpeza remove entradas da fila com 24 horas ou mais e confirmações expiradas. Cópias que você baixou continuam no seu dispositivo.</p>
+        <p>Os registros de conta e os dados cadastrados são mantidos enquanto a conta estiver ativa ou até que o usuário solicite a exclusão, ressalvadas hipóteses legais de conservação. Os avisos internos possuem retenção funcional de sete dias. Cópias exportadas pelo usuário e dados eventualmente mantidos no dispositivo ficam sob controle do próprio usuário.</p>
+        <p>Em Minha Conta → Zona de perigo, selecione Excluir minha conta e dados, confirme e digite EXCLUIR. Sem login, acesse <a href="/excluir-conta">Excluir conta</a>, informe o e-mail cadastrado e complete a verificação. Abra o link enviado ao e-mail e confirme a exclusão em até 24 horas após o pedido.</p>
+        <p>A exclusão é definitiva. O serviço remove os arquivos da conta no Supabase Storage e exclui o usuário de autenticação e seus registros associados, incluindo perfil, aquários, histórico e configurações. Em caso de falha, o processamento pode ser retomado automaticamente.</p>
+        <p>A fila de envio usa o e-mail cifrado e identificadores de verificação. A rotina de limpeza remove confirmações expiradas e entradas da fila com 24 horas ou mais. Esse prazo se refere à fila de envio, sem abranger eventuais logs e cópias de segurança dos fornecedores.</p>
       </section>
-      <section id="contato">
-        <h2>Responsável e contato</h2>
-        <p>Minuta em revisão. A identificação do controlador e o canal para solicitações de privacidade ainda precisam de confirmação. Consulte também os <a href="/termos-de-servico">Termos de Serviço</a>.</p>
+      <section id="secao-13">
+        <h2>Direitos do titular</h2>
+        <p>Nos termos da LGPD, o titular pode solicitar, conforme aplicável: confirmação da existência de tratamento. Acesso aos dados. Correção de dados incompletos, inexatos ou desatualizados. Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade. Portabilidade, observados os segredos comercial e industrial e a regulamentação. Informação sobre entidades públicas e privadas com as quais houve uso compartilhado. Informação sobre a possibilidade de não fornecer consentimento e suas consequências. E revogação do consentimento, quando essa for a base legal utilizada.</p>
+        <p>Em Minha Conta, consulte seu perfil, corrija nome e telefone ou exporte registros em JSON e CSV. Para corrigir o e-mail ou exercer outros direitos, escreva para <a href="mailto:contato@pettricor.com.br">contato@pettricor.com.br</a> ou, alternativamente, <a href="mailto:lvmoreira99@gmail.com">lvmoreira99@gmail.com</a>. Informe o e-mail da conta e descreva o pedido. Para proteger a conta, o responsável poderá solicitar informações razoáveis para confirmar a identidade do solicitante, sem exigir senha ou dados excessivos. As solicitações serão tratadas nos prazos e condições previstos na legislação aplicável.</p>
+      </section>
+      <section id="secao-14">
+        <h2>Crianças e adolescentes</h2>
+        <p>O Controle de Aquário é uma ferramenta de organização pessoal de aquários. O tratamento de dados de crianças e adolescentes deve observar seu melhor interesse e as regras específicas da LGPD. Responsáveis legais podem encaminhar solicitações aos canais de privacidade indicados nesta página.</p>
+      </section>
+      <section id="secao-15">
+        <h2>Alterações desta política</h2>
+        <p>Esta política poderá ser atualizada quando houver mudanças nas funcionalidades, nos dados tratados, nos fornecedores, na infraestrutura ou nas exigências legais. A versão vigente deverá permanecer disponível em endereço público e acessível. Alterações relevantes deverão ser comunicadas pelos meios adequados, quando exigido pela legislação.</p>
+      </section>
+      <section id="secao-16">
+        <h2>Legislação e foro</h2>
+        <p>Esta política é interpretada de acordo com a legislação brasileira, especialmente a Lei nº 13.709/2018 (Lei Geral de Proteção de Dados Pessoais — LGPD), sem prejuízo das normas de proteção do consumidor e demais normas aplicáveis.</p>
       </section>
       <footer><a href="#inicio">Voltar ao início ↑</a></footer>
     </main>
