@@ -227,6 +227,34 @@ test("backend público retorna resposta igual para solicitações e rejeita conf
   assert.equal(invalida.status, 400);
 });
 
+test("rota pública da SPA abre sem carregar o aplicativo ou scripts externos", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const source = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+  for (const pathname of ["/excluir-conta", "/excluir-conta.html", "/excluir-conta/"]) {
+    const modules = [];
+    const context = vm.createContext({ location: { pathname }, document: {} });
+    const route = new vm.SourceTextModule(source, {
+      context,
+      async importModuleDynamically(path) {
+        modules.push(path);
+        const module = new vm.SyntheticModule([], () => {}, { context });
+        await module.link(() => {});
+        await module.evaluate();
+        return module;
+      }
+    });
+    await route.link(() => {});
+    await route.evaluate();
+    assert.deepEqual(modules, ["/js/excluir-conta.js"]);
+  }
+});
+
+test("link expirado ou usado orienta a pedir nova confirmação", async () => {
+  const page = await loadDeletionPage({ hash: "#token=" + "a".repeat(43), responses: [{ ok: false, status: 400 }] });
+  await page.elements["confirm-form"].submit({ preventDefault() {} });
+  assert.match(page.elements.message.textContent, /Solicite um novo link/);
+});
+
 test("Minha Conta aguarda o resultado da exclusão central antes de sair", async () => {
   for (const status of ["pendente", "concluida"]) {
     const elements = new Map();
