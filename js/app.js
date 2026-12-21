@@ -72,13 +72,17 @@ export function modal(title, body) {
   return wrapper;
 }
 
+let refreshId = 0;
 export async function refresh() {
+  const id = ++refreshId;
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (id !== refreshId) return;
   if (sessionError) {
     toast(friendlyError(sessionError));
     return;
   }
   const user = session?.user || null;
+  if (state.user?.id !== user?.id) state.profile = null;
   state.user = user;
   if (!user) {
     aquariumNavigation = null;
@@ -97,6 +101,7 @@ export async function refresh() {
   sessionStorage.removeItem(RECOVERY_SESSION_KEY);
 
   const { data: profile, error } = await supabase.from("profiles").select("*").eq("id", user.id).single();
+  if (id !== refreshId) return;
   if (error) {
     toast(friendlyError(error));
     return;
@@ -139,7 +144,7 @@ export function navigateToRoutine(date) {
 
 async function renderShell(tab) {
   if (!renderers[tab]) tab = "aquarios";
-  if (!state.user || sessionStorage.getItem(RECOVERY_SESSION_KEY) === state.user.id) return;
+  if (!state.user || !state.profile?.cadastro_completo || sessionStorage.getItem(RECOVERY_SESSION_KEY) === state.user.id) return;
   const aquariumId = aquariumNavigation?.tab === tab ? aquariumNavigation.aquariumId : "";
   aquariumNavigation = null;
   const routineDate = tab === "rotinas" ? routineNavigationDate : null;
@@ -203,6 +208,8 @@ window.addEventListener("hashchange", () => {
   });
 });
 supabase.auth.onAuthStateChange((event, session) => {
+  // A chamada explícita de refresh abaixo já lê a sessão inicial.
+  if (event === "INITIAL_SESSION") return;
   if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
     sessionStorage.setItem(RECOVERY_SESSION_KEY, session.user.id);
   } else if (event === "SIGNED_OUT") {
@@ -213,7 +220,7 @@ supabase.auth.onAuthStateChange((event, session) => {
     toast(friendlyError(error));
   }), 0);
 });
-if ("serviceWorker" in navigator) {
+if (!window.Capacitor?.isNativePlatform?.() && "serviceWorker" in navigator) {
   let hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (hadController) window.location.reload();

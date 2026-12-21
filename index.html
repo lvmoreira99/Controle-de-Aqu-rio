@@ -5,21 +5,28 @@
   const docRoute = location.pathname.match(/^\/(politica-de-privacidade|termos-de-servico)(?:\.html)?\/?$/);
   function resource(rel, href, options = {}) {
     const link = Object.assign(document.createElement("link"), { rel, href }, options);
-    if (rel === "stylesheet") link.setAttribute("blocking", "render");
+    if (rel === "stylesheet" && !options.media) link.setAttribute("blocking", "render");
     document.head.append(link);
   }
+  function deferredStyle(href) {
+    resource("stylesheet", href, { media: "print", onload() { this.media = "all"; } });
+  }
+  const fonts = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap";
   if (docRoute) {
     resource("preload", "/js/documentos/" + docRoute[1] + ".html", { as: "fetch", crossOrigin: "anonymous" });
     resource("stylesheet", "/css/documentos.css");
     resource("modulepreload", "/js/documentos.js");
   } else if (/^\/excluir-conta(?:\.html)?\/?$/.test(location.pathname)) {
     resource("stylesheet", "/css/style.css");
+    deferredStyle(fonts);
     resource("modulepreload", "/js/excluir-conta.js");
   } else {
     resource("manifest", "./manifest.json");
     resource("stylesheet", "./css/style.css");
     resource("stylesheet", "./css/fauna.css");
-    resource("stylesheet", "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css");
+    resource("modulepreload", "./js/app.js");
+    deferredStyle(fonts);
+    deferredStyle("https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css");
   }
 </script>
 <title>Controle de Aquário</title></head>
@@ -31,15 +38,10 @@
   } else if (/^\/(politica-de-privacidade|termos-de-servico)(?:\.html)?\/?$/.test(location.pathname)) {
     await import("/js/documentos.js");
   } else {
-    document.querySelector("#app").innerHTML = '<div class="boot">Controle de Aquário <span>Preparando seu ambiente...</span></div>';
-    await Promise.all(["https://cdn.tailwindcss.com", "https://cdn.jsdelivr.net/npm/chart.js"].map(src =>
-      new Promise(resolve => {
-        const script = document.createElement("script");
-        script.src = src;
-        script.onload = script.onerror = resolve;
-        document.head.append(script);
-      })
-    ));
+    document.querySelector("#app").innerHTML = '<div class="boot" role="status" aria-label="Carregando"><img src="./icons/logo.svg" alt=""></div>';
+    const tailwind = document.createElement("script");
+    tailwind.src = "https://cdn.tailwindcss.com";
+    document.head.append(tailwind);
     await import("./js/app.js");
   }
 </script></body></html>

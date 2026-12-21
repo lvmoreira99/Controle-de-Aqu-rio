@@ -2,6 +2,23 @@ import { supabase } from "../supabaseClient.js";
 import { run, toast } from "../app.js";
 import { aquariumOptions, esc, fetchWaterParameters, formModal, localDate } from "./shared.js";
 
+let chartRequest;
+function loadChart() {
+  if (!chartRequest) {
+    chartRequest = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = window.Capacitor?.isNativePlatform?.() ? "./chart.js" : "https://cdn.jsdelivr.net/npm/chart.js";
+      script.onload = () => window.Chart ? resolve() : reject();
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch(error => {
+      chartRequest = null;
+      throw error;
+    });
+  }
+  return chartRequest;
+}
+
 export async function renderParametros(initialAquariumId = "") {
   const root = document.querySelector("#view");
   root.innerHTML = `<div class="pagehead">
@@ -40,6 +57,7 @@ export async function renderParametros(initialAquariumId = "") {
   let measurements = initialMeasurements.data || [];
   let ranges = [];
   let activeChart;
+  let waitingForChart = false;
 
   const selectedAquarium = () => aquariumById.get(aquariumSelect.value);
 
@@ -90,8 +108,27 @@ export async function renderParametros(initialAquariumId = "") {
     const empty = root.querySelector("#chart-empty");
     canvas.hidden = data.length === 0;
     empty.hidden = data.length > 0;
-    if (!data.length) return;
-    if (!window.Chart) throw new Error("O gráfico não carregou. Verifique a conexão e tente novamente.");
+    if (!data.length) {
+      empty.textContent = "Nenhuma medição disponível para este filtro.";
+      return;
+    }
+    if (!window.Chart) {
+      canvas.hidden = true;
+      empty.hidden = false;
+      empty.textContent = "Carregando gráfico...";
+      if (waitingForChart) return;
+      waitingForChart = true;
+      loadChart().then(() => {
+        waitingForChart = false;
+        if (canvas.isConnected) drawChart();
+      }, () => {
+        waitingForChart = false;
+        if (canvas.isConnected && empty.textContent === "Carregando gráfico...") {
+          empty.textContent = "O gráfico não carregou. Verifique a conexão e altere o filtro para tentar novamente.";
+        }
+      });
+      return;
+    }
 
     const range = ranges.find(item => item.parametro_chave === key && item.ativo);
     const labels = data.map(row => new Date(row.data_hora).toLocaleDateString("pt-BR"));

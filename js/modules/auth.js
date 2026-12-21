@@ -59,14 +59,17 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
           <p class="auth-switch"><button type="button" class="auth-link" id="cancel-recovery">Cancelar e sair</button></p>
         ` : isSignup ? `
           <form id="authform" class="auth-form">
-            <div class="field"><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required minlength="2" placeholder="Seu nome"></div>
             <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div>
-            <div class="field"><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" required placeholder="(21) 99999-9999"></div>
             <div class="field"><label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="new-password" minlength="6" required placeholder="Mínimo de 6 caracteres"></div>
-            <div class="field"><label for="confirmarSenha">Confirmar senha</label><input id="confirmarSenha" name="confirmarSenha" type="password" autocomplete="new-password" minlength="6" required placeholder="Digite a senha novamente"></div>
+            <div class="field" hidden><label for="confirmarSenha">Confirmar senha</label><input id="confirmarSenha" name="confirmarSenha" type="password" autocomplete="new-password" minlength="6" disabled required placeholder="Digite a senha novamente"></div>
+            <div class="field" hidden><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" disabled required minlength="2" placeholder="Seu nome"></div>
+            <div class="field" hidden><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" disabled required placeholder="(21) 99999-9999"></div>
             <button class="btn primary auth-submit" type="submit">Criar minha conta</button>
           </form>
+          <div class="auth-divider"><span>ou</span></div>
+          <button class="btn auth-google" id="google" type="button"><i class="fa-brands fa-google"></i> Criar conta com o Google</button>
           <p class="auth-switch">Já tem uma conta? <button type="button" class="auth-link" id="show-login">Entrar</button></p>
+          <p class="auth-footnote">Ao criar sua conta, você concorda com os <a href="/termos-de-servico" target="_blank" rel="noopener">Termos de Serviço</a> e reconhece que leu a <a href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
         ` : `
           <form id="authform" class="auth-form">
             <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div>
@@ -85,10 +88,34 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
 
   const form = document.querySelector("#authform");
   attachBrazilPhoneMask(form.querySelector('[name="telefone"]'));
+  const showField = (field, visible) => {
+    field.disabled = !visible;
+    field.closest(".field").hidden = !visible;
+  };
+  let details = false;
+  if (isSignup) {
+    const { senha, confirmarSenha } = form.elements;
+    const updateConfirmation = () => {
+      showField(confirmarSenha, senha.value.length >= 4);
+      if (confirmarSenha.disabled) confirmarSenha.value = "";
+    };
+    senha.addEventListener("input", updateConfirmation);
+    senha.addEventListener("change", updateConfirmation);
+    updateConfirmation();
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector('button[type="submit"]');
     const data = Object.fromEntries(new FormData(form));
+    if (isSignup && !details) {
+      if (data.senha !== data.confirmarSenha) return toast("As senhas não coincidem.");
+      details = true;
+      showField(form.elements.nome, true);
+      showField(form.elements.telefone, true);
+      button.textContent = "Finalizar criação de conta";
+      form.elements.nome.focus();
+      return;
+    }
     button.disabled = true;
     button.textContent = onboarding || isRecovery ? "Salvando..." : (isSignup ? "Criando conta..." : "Entrando...");
     try {
@@ -136,7 +163,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     } catch (error) {
       toast(error.message || "Não foi possível concluir. Tente novamente.");
       button.disabled = false;
-      button.textContent = onboarding ? "Salvar e continuar" : (isRecovery ? "Salvar nova senha" : (isSignup ? "Criar minha conta" : "Entrar"));
+      button.textContent = onboarding ? "Salvar e continuar" : (isRecovery ? "Salvar nova senha" : (isSignup ? "Finalizar criação de conta" : "Entrar"));
     }
   };
 
@@ -159,6 +186,11 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     const button = event.currentTarget;
     button.disabled = true;
     try {
+      if (window.Capacitor?.isNativePlatform?.()) {
+        await window.startGoogleLogin();
+        button.disabled = false;
+        return;
+      }
       const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
       if (error) throw error;
     } catch (error) {
@@ -169,7 +201,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
   document.querySelector("#forgot")?.addEventListener("click", async () => {
     const email = document.querySelector('[name="email"]').value.trim();
     if (!email) return toast("Informe seu e-mail para recuperar a senha.");
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.Capacitor?.isNativePlatform?.() ? "https://aquario.pettricor.com.br/" : location.origin + location.pathname });
     toast(error ? error.message : "Enviamos as instruções de recuperação para seu e-mail.");
   });
 }
