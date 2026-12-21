@@ -1,2 +1,5 @@
 [functions.dispatch-push]
 verify_jwt = false
+
+[functions.exclusao-conta]
+verify_jwt = false

@@ -2,7 +2,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v72";
+const APP_VERSION = "v74";
 
 const tables = [
   "profiles",
@@ -304,9 +304,14 @@ export async function renderConfiguracoes() {
   root.querySelector("#delete-account").onclick = () => run(async () => {
     if (!confirm("Confirma a exclusão PERMANENTE da sua conta e de todos os dados?")) return;
     if (prompt('Para confirmar, digite "EXCLUIR".') !== "EXCLUIR") return;
-    const { error } = await supabase.rpc("excluir_minha_conta");
-    if (error) throw error;
-    const { error: signOutError } = await supabase.auth.signOut();
+    const { data, error } = await supabase.functions.invoke("exclusao-conta", { body: { acao: "minha_conta" } });
+    if (error) throw new Error("Não foi possível concluir a exclusão. Se iniciada, ela será retomada automaticamente.");
+    if (data?.status === "pendente") {
+      toast("A exclusão está em andamento e será retomada automaticamente se necessário.");
+      return;
+    }
+    if (data?.status !== "concluida") throw new Error("Não foi possível confirmar o resultado da exclusão.");
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
     if (signOutError) throw signOutError;
     window.location.reload();
   });

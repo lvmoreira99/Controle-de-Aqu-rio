@@ -9,6 +9,7 @@ EXECUÇÃO
 5. Aquários, Fauna e Flora e Parâmetros ficam na navegação principal. O menu de engrenagem no cabeçalho reúne Minha Conta, Itens & Estoque, Rotinas, Financeiro e Sair.
 6. Ao abrir ou atualizar a página, o PWA verifica atualizações e busca os arquivos locais na rede; sem conexão, usa a cópia disponível no cache. A primeira atualização de uma instalação antiga pode exigir uma segunda recarga. Quando um novo service worker assume o controle, a página é recarregada automaticamente; dados ainda não salvos no formulário podem ser perdidos. O funcionamento offline também depende das bibliotecas externas e dos serviços disponíveis.
 7. Em Minha Conta, abaixo da Zona de perigo, a versão do app identifica os arquivos da interface carregados. A cada atualização, incremente igualmente APP_VERSION em js/modules/configuracoes.js e a versão do cache em sw.js; o teste de regressão verifica a correspondência.
+8. A página excluir-conta.html está em preparação: o backend, a confirmação por e-mail e a exclusão de arquivos ainda não foram implementados. Não publique esta página como funcional nem use o botão existente de exclusão como correção do Storage.
 
 SUPABASE
 - A migration supabase/migrations/20261219210000_compras_e_energia_por_aquario.sql foi aplicada pelo SQL Editor e registrada no histórico como versão 20261219210000, na mesma transação. A interface v71 depende dela.

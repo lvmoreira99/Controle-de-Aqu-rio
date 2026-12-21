@@ -50,6 +50,222 @@ test("favicon aponta para a logo e está incluído no cache offline", async () =
   assert.match(serviceWorker, /["']\.\/icons\/logo\.svg["']/);
 });
 
+async function loadDeletionPage({ hash = "", responses = [] } = {}) {
+  const elements = {};
+  for (const id of ["request-form", "confirm-form", "request-button", "confirm-button", "message", "email"]) {
+    elements[id] = {
+      hidden: id === "confirm-form",
+      disabled: id === "request-button",
+      value: "",
+      textContent: "",
+      addEventListener(name, callback) { this[name] = callback; },
+      reportValidity() { return true; }
+    };
+  }
+  const calls = [];
+  const turnstile = {
+    render(_target, options) { options.callback(); return "widget"; },
+    getResponse() { return "verificacao"; },
+    reset() { elements["request-button"].disabled = true; }
+  };
+  const document = {
+    querySelector(selector) { return elements[selector.slice(1)]; },
+    createElement() { return {}; },
+    head: { append(script) { script.onload(); } }
+  };
+  const history = { replaceState(_state, _title, url) { this.url = url; } };
+  await loadModule("../js/excluir-conta.js", {}, {
+    document, history, location: { hash, pathname: "/excluir-conta", search: "" },
+    URLSearchParams, window: { turnstile },
+    async fetch(_url, options) {
+      calls.push(options);
+      return responses.shift() || { ok: true, async json() { return { siteKey: "chave-publica" }; } };
+    }
+  });
+  return { elements, calls, history };
+}
+
+test("solicitação pública exibe resposta genérica e trata indisponibilidade", async () => {
+  const page = await loadDeletionPage();
+  page.elements.email.value = "pessoa@example.com";
+  await page.elements["request-form"].submit({ preventDefault() {} });
+  assert.equal(page.elements["request-form"].hidden, true);
+  assert.equal(page.elements.message.textContent, "Se houver uma conta associada ao endereço de e-mail informado, você receberá as instruções para confirmar a exclusão. Lembre-se de que essa é uma ação definitiva e não poderá ser desfeita.");
+  assert.equal(JSON.parse(page.calls[1].body).acao, "solicitar");
+
+  const unavailable = await loadDeletionPage({ responses: [{ ok: false }] });
+  assert.equal(unavailable.elements["request-button"].disabled, true);
+  assert.match(unavailable.elements.message.textContent, /indisponível/);
+});
+
+test("link de exclusão não executa operação antes da confirmação explícita", async () => {
+  const token = "a".repeat(43);
+  const page = await loadDeletionPage({ hash: `#token=${token}` });
+  assert.equal(page.history.url, "/excluir-conta");
+  assert.equal(page.calls.length, 0);
+  await page.elements["confirm-form"].submit({ preventDefault() {} });
+  assert.equal(JSON.parse(page.calls[0].body).token, token);
+  assert.match(page.elements.message.textContent, /será processada/);
+
+  const invalid = await loadDeletionPage({ hash: "#token=inválido" });
+  assert.equal(invalid.elements["confirm-button"].disabled, true);
+  assert.equal(invalid.calls.length, 0);
+});
+
+test("exclusão central remove arquivos antes da conta e não finaliza após falha", async () => {
+  const worker = await loadModule("../supabase/functions/exclusao-conta/worker.js", {});
+  const id = "usuario";
+  const calls = [];
+  let arquivos = [{ nome: `${id}/aquarios/a.jpg` }, { nome: `${id}/fauna/b.jpg` }];
+  const client = {
+    async rpc(name) {
+      calls.push(name);
+      if (name === "ec_obter_trabalho") return { data: { user_id: id, lease: "reserva" }, error: null };
+      if (name === "ec_listar_arquivos") return { data: arquivos, error: null };
+      return { data: null, error: null };
+    },
+    storage: { from(bucket) {
+      assert.equal(bucket, "aquamanager-media");
+      return { async remove(paths) { calls.push("remove"); assert.equal(paths.length, 2); arquivos = []; return { error: null }; } };
+    } }
+  };
+  assert.equal(await worker.processarExclusao(client, id), "concluida");
+  assert.ok(calls.indexOf("remove") < calls.indexOf("ec_finalizar"));
+  arquivos = [{ nome: `${id}/aquarios/a.jpg` }];
+  calls.length = 0;
+  client.storage.from = () => ({ async remove() { return { error: new Error("falha") }; } });
+  await assert.rejects(worker.processarExclusao(client, id), /Falha na remoção/);
+  assert.ok(calls.includes("ec_falhar"));
+  assert.ok(!calls.includes("ec_finalizar"));
+});
+
+test("exclusão central recusa caminho de outro usuário", async () => {
+  const worker = await loadModule("../supabase/functions/exclusao-conta/worker.js", {});
+  const calls = [];
+  const client = {
+    async rpc(name) {
+      calls.push(name);
+      if (name === "ec_obter_trabalho") return { data: { user_id: "usuario", lease: "reserva" }, error: null };
+      if (name === "ec_listar_arquivos") return { data: [{ nome: "outra-conta/foto.jpg" }], error: null };
+      return { data: null, error: null };
+    },
+    storage: { from() { throw new Error("Não deveria remover arquivos."); } }
+  };
+  await assert.rejects(worker.processarExclusao(client, "usuario"), /Caminho de arquivo inconsistente/);
+  assert.ok(!calls.includes("ec_finalizar"));
+  assert.ok(calls.includes("ec_falhar"));
+});
+
+test("envio de confirmação ignora pedidos sem conta e agenda nova tentativa em falhas", async () => {
+  const worker = await loadModule("../supabase/functions/exclusao-conta/worker.js", {}, { AbortSignal });
+  let pedido = { tipo: "ignorado" };
+  const results = [];
+  const client = {
+    async rpc(name, args) {
+      if (name === "ec_obter_email") return { data: pedido, error: null };
+      results.push(args);
+      return { data: null, error: null };
+    }
+  };
+  let sends = 0;
+  const send = async () => { sends += 1; return { ok: false }; };
+  await worker.processarEmail(client, "chave", "Equipe <contato@example.com>", send);
+  assert.equal(sends, 0);
+  pedido = { tipo: "enviar", id: "pedido", lease: "reserva", email: "pessoa@example.com", token: "a".repeat(43) };
+  await assert.rejects(worker.processarEmail(client, "chave", "Equipe <contato@example.com>", send), /Falha no envio/);
+  assert.equal(sends, 1);
+  assert.equal(results.at(-1).p_sucesso, false);
+});
+
+test("backend público retorna resposta igual para solicitações e rejeita confirmação inválida", async t => {
+  const { stripTypeScriptTypes } = await import("node:module");
+  if (!stripTypeScriptTypes) return t.skip("Node sem suporte à análise de TypeScript.");
+  const { webcrypto } = await import("node:crypto");
+  let handler;
+  const emails = [];
+  const client = {
+    async rpc(name, args) {
+      if (name === "ec_enfileirar_email") emails.push(args.p_email);
+      if (name === "ec_confirmar") return { data: false, error: null };
+      return { data: null, error: null };
+    }
+  };
+  const context = vm.createContext({
+    console, URLSearchParams, Uint8Array, TextDecoder, Response, AbortSignal,
+    crypto: webcrypto, btoa,
+    Deno: {
+      env: { get: () => "configurado" },
+      serve(callback) { handler = callback; }
+    },
+    async fetch() {
+      return { ok: true, async json() {
+        return { success: true, hostname: "aquario.pettricor.com.br", action: "exclusao_conta" };
+      } };
+    }
+  });
+  const source = await readFile(new URL("../supabase/functions/exclusao-conta/index.ts", import.meta.url), "utf8");
+  const module = new vm.SourceTextModule(stripTypeScriptTypes(source), { context });
+  await module.link(specifier => {
+    const values = specifier === "./worker.js"
+      ? { processarEmail() {}, processarExclusao() {} }
+      : { createClient: () => client };
+    return new vm.SyntheticModule(Object.keys(values), function () {
+      for (const [key, value] of Object.entries(values)) this.setExport(key, value);
+    }, { context });
+  });
+  await module.evaluate();
+  const send = body => handler(new Request("https://example.invalid", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  }));
+  const primeira = await send({ acao: "solicitar", email: "existe@example.com", verificacao: "verificado" });
+  const segunda = await send({ acao: "solicitar", email: "naoexiste@example.com", verificacao: "verificado" });
+  assert.equal(primeira.status, 202);
+  assert.equal(segunda.status, 202);
+  assert.equal(await primeira.text(), await segunda.text());
+  assert.deepEqual(emails, ["existe@example.com", "naoexiste@example.com"]);
+  const invalida = await send({ acao: "confirmar", token: "a".repeat(43) });
+  assert.equal(invalida.status, 400);
+});
+
+test("Minha Conta aguarda o resultado da exclusão central antes de sair", async () => {
+  for (const status of ["pendente", "concluida"]) {
+    const elements = new Map();
+    const root = { innerHTML: "", querySelector(selector) {
+      if (!elements.has(selector)) elements.set(selector, { value: "", addEventListener() {} });
+      return elements.get(selector);
+    } };
+    let signedOut = false;
+    let reloaded = false;
+    const messages = [];
+    const supabase = {
+      from() { return { select() { return this; }, eq() { return this; },
+        async single() { return { data: { nome: "Teste", email: "teste@example.invalid" }, error: null }; },
+        async maybeSingle() { return { data: null, error: null }; } }; },
+      async rpc() { return { data: true, error: null }; },
+      functions: { async invoke(name, options) {
+        assert.equal(name, "exclusao-conta");
+        assert.equal(options.body.acao, "minha_conta");
+        return { data: { status }, error: null };
+      } },
+      auth: { async signOut(options) { assert.equal(options.scope, "local"); signedOut = true; return { error: null }; } }
+    };
+    const module = await loadModule("../js/modules/configuracoes.js", {
+      "../supabaseClient.js": { supabase, createPasswordVerificationClient() {} },
+      "../app.js": { state: { user: { id: "usuario" } }, modal() {}, run: action => action(), toast: text => messages.push(text) },
+      "./shared.js": { aquariumOptions() {}, brl() {}, dateBR() {}, esc: value => String(value ?? ""), fetchWaterParameters() {}, localDate() {} }
+    }, {
+      document: { querySelector: () => root },
+      confirm: () => true, prompt: () => "EXCLUIR",
+      window: { location: { reload() { reloaded = true; } } }
+    });
+    await module.renderConfiguracoes();
+    await root.querySelector("#delete-account").onclick();
+    assert.equal(signedOut, status === "concluida");
+    assert.equal(reloaded, status === "concluida");
+    if (status === "pendente") assert.match(messages[0], /em andamento/);
+  }
+});
+
 test("alternar filtros preserva valores e atualiza estado acessível e ícone", async () => {
   const shared = await loadModule("../js/modules/shared.js", {
     "../supabaseClient.js": { supabase: {} },
