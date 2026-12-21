@@ -1,6 +1,34 @@
 const ENDPOINT = "https://dqtghqqnfcbajqqzdeof.supabase.co/functions/v1/exclusao-conta";
 const SENT_MESSAGE = "Se houver uma conta associada ao endereço de e-mail informado, você receberá as instruções para confirmar a exclusão. Lembre-se de que essa é uma ação definitiva e não poderá ser desfeita.";
 
+if (document.querySelector("#app")) {
+  document.body.innerHTML = `
+  <main class="auth-page">
+    <section class="auth-card" aria-labelledby="page-title">
+      <div class="auth-brand"><img src="/icons/logo.svg" width="42" height="42" alt=""><strong>Controle de Aquário</strong></div>
+      <div class="auth-intro">
+        <h1 id="page-title">Solicitar a exclusão da minha conta e dados</h1>
+        <p>A exclusão é definitiva. Serão removidos seu perfil, aquários, fotos, registros e configurações.</p>
+      </div>
+      <form id="request-form" class="auth-form">
+        <div class="field">
+          <label for="email">Endereço de e-mail associado à conta</label>
+          <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+        </div>
+        <div id="verification"></div>
+        <button id="request-button" class="btn primary auth-submit" type="submit" disabled>Solicitar exclusão dos meus dados</button>
+      </form>
+      <form id="confirm-form" class="auth-form" hidden>
+        <p>Confirme a exclusão definitiva da conta associada ao link recebido por e-mail.</p>
+        <button id="confirm-button" class="btn danger auth-submit" type="submit">Confirmar exclusão da conta</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+      <p class="auth-footnote"><a class="auth-link" href="/">Voltar ao Controle de Aquário</a></p>
+    </section>
+  </main>
+  `;
+}
+
 const requestForm = document.querySelector("#request-form");
 const confirmForm = document.querySelector("#confirm-form");
 const requestButton = document.querySelector("#request-button");
@@ -17,6 +45,9 @@ async function post(body) {
     body: JSON.stringify(body),
     referrerPolicy: "no-referrer"
   });
+  if (body.acao === "confirmar" && response.status === 400) {
+    throw new Error("Este link é inválido, já foi usado ou expirou. Solicite um novo link.");
+  }
   if (!response.ok) throw new Error("Não foi possível concluir a operação. Tente novamente mais tarde.");
 }
 
