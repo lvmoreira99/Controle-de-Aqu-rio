@@ -44,12 +44,13 @@ export async function processarExclusao(client, userId = null, maxBatches = 10) 
 export async function processarEmail(client, resendKey, remetente, enviar = fetch) {
   const pedido = await rpc(client, "ec_obter_email");
   if (!pedido || pedido.tipo === "ignorado") return;
-  if (pedido.tipo !== "enviar" || !pedido.id || !pedido.lease || !pedido.email || !pedido.token) {
+  const concluida = pedido.tipo === "conclusao";
+  if ((!concluida && (pedido.tipo !== "enviar" || !pedido.token)) || !pedido.id || !pedido.lease || !pedido.email) {
     throw new Error("Reserva de envio inválida.");
   }
   const args = { p_id: pedido.id, p_lease: pedido.lease };
   try {
-    const link = `https://aquario.pettricor.com.br/excluir-conta#token=${encodeURIComponent(pedido.token)}`;
+    const link = concluida ? null : `https://aquario.pettricor.com.br/excluir-conta#token=${encodeURIComponent(pedido.token)}`;
     const response = await enviar("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -60,8 +61,10 @@ export async function processarEmail(client, resendKey, remetente, enviar = fetc
       body: JSON.stringify({
         from: remetente,
         to: [pedido.email],
-        subject: "Confirmação de exclusão da conta - Controle de Aquário",
-        text: `Olá!\n\nLamentamos que você tenha decidido encerrar sua conta no Controle de Aquário.\n\nPara confirmar a exclusão definitiva da sua conta e dos dados associados, acesse:\n${link}\n\nSe você não solicitou essa exclusão, ignore este e-mail. Nenhuma alteração será realizada sem confirmação.\n\nAtenciosamente,\nEquipe Controle de Aquário.`
+        subject: concluida ? "Sua conta foi excluída – Controle de Aquário" : "Confirmação de exclusão da conta - Controle de Aquário",
+        text: concluida
+          ? "Olá!\n\nConfirmamos que sua conta do Controle de Aquário e os dados associados a ela foram excluídos definitivamente.\n\nEssa operação é irreversível e nenhuma outra ação é necessária.\n\nAgradecemos por ter utilizado o Controle de Aquário. Esperamos encontrar você novamente no futuro!\n\nAtenciosamente,\nEquipe Controle de Aquário."
+          : `Olá!\n\nLamentamos que você tenha decidido encerrar sua conta no Controle de Aquário.\n\nPara confirmar a exclusão definitiva da sua conta e dos dados associados, acesse:\n${link}\n\nSe você não solicitou essa exclusão, ignore este e-mail. Nenhuma alteração será realizada sem confirmação.\n\nAtenciosamente,\nEquipe Controle de Aquário.`
       }),
       signal: AbortSignal.timeout(10000)
     });

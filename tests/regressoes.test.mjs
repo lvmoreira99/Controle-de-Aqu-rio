@@ -255,6 +255,36 @@ test("link expirado ou usado orienta a pedir nova confirmação", async () => {
   assert.match(page.elements.message.textContent, /Solicite um novo link/);
 });
 
+test("recibo de exclusão não contém link e mantém a mesma chave ao repetir o envio", async () => {
+  const worker = await loadModule("../supabase/functions/exclusao-conta/worker.js", {}, { AbortSignal });
+  const resultados = [];
+  const mensagens = [];
+  const client = {
+    async rpc(name, args) {
+      if (name === "ec_obter_email") return { data: {
+        tipo: "conclusao", email: "teste@example.invalid", id: "recibo", lease: "reserva"
+      } };
+      assert.equal(name, "ec_resultado_email");
+      resultados.push(args.p_sucesso);
+      return { data: null };
+    }
+  };
+  const enviar = async (_url, options) => {
+    mensagens.push(options);
+    return { ok: mensagens.length === 2 };
+  };
+  const executar = () => worker.processarEmail(client, "teste", "remetente", enviar);
+  await assert.rejects(executar(), /Falha no envio/);
+  await executar();
+  assert.deepEqual(resultados, [false, true]);
+  assert.equal(mensagens[0].headers["idempotency-key"], mensagens[1].headers["idempotency-key"]);
+  const corpo = JSON.parse(mensagens[1].body);
+  assert.deepEqual(corpo.to, ["teste@example.invalid"]);
+  assert.match(corpo.subject, /Sua conta foi excluída/);
+  assert.match(corpo.text, /excluídos definitivamente/);
+  assert.doesNotMatch(corpo.text, /https:|token|undefined/);
+});
+
 test("Minha Conta aguarda o resultado da exclusão central antes de sair", async () => {
   for (const status of ["pendente", "concluida"]) {
     const elements = new Map();
