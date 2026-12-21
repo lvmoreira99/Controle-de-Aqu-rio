@@ -2,7 +2,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v77";
+const APP_VERSION = "v78";
 
 const tables = [
   "profiles",
@@ -66,6 +66,11 @@ export async function renderConfiguracoes() {
     <section class="card section-card"><h2>Backup e relatórios</h2><p class="muted">Os arquivos incluem apenas dados que sua conta tem permissão para consultar.</p>
       <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
       <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
+    <section class="card section-card"><h2>Privacidade e termos</h2>
+      <div class="toolbar">
+        <a class="btn" href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>
+        <a class="btn" href="/termos-de-servico" target="_blank" rel="noopener">Termos de Serviço</a>
+      </div></section>
     <section class="card dangerzone section-card"><h2>Zona de perigo</h2><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
       <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>
     <section class="card section-card"><h2>Versão do app</h2><p>${APP_VERSION}</p></section>`;

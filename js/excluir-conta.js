@@ -23,6 +23,10 @@ if (document.querySelector("#app")) {
         <button id="confirm-button" class="btn danger auth-submit" type="submit">Confirmar exclusão da conta</button>
       </form>
       <p id="message" role="status" aria-live="polite"></p>
+      <nav class="auth-footnote" aria-label="Documentos">
+        <a class="auth-link" href="/politica-de-privacidade">Política de Privacidade</a> ·
+        <a class="auth-link" href="/termos-de-servico">Termos de Serviço</a>
+      </nav>
       <p class="auth-footnote"><a class="auth-link" href="/">Voltar ao Controle de Aquário</a></p>
     </section>
   </main>
