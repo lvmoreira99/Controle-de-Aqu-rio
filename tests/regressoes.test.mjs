@@ -227,6 +227,35 @@ test("backend público retorna resposta igual para solicitações e rejeita conf
   assert.equal(invalida.status, 400);
 });
 
+test("documentos públicos têm conteúdo estático, links recíprocos e rota independente da autenticação", async () => {
+  const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+  const source = (await read("index.html")).match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+  const routes = new Map([
+    ["politica-de-privacidade", "Política de Privacidade"],
+    ["termos-de-servico", "Termos de Serviço"]
+  ]);
+  for (const [slug, title] of routes) {
+    const html = await read(slug + ".html");
+    assert.ok(html.includes("<h1>" + title + "</h1>"));
+    assert.match(html, /<time datetime="\d{4}-\d{2}-\d{2}"/);
+    assert.doesNotMatch(html, /<script[^>]*src=/);
+    for (const other of [...routes.keys(), "excluir-conta"]) {
+      if (other !== slug) assert.ok(html.includes('href="/' + other + '"'));
+    }
+    for (const file of ["js/excluir-conta.js", "js/modules/configuracoes.js"]) {
+      assert.ok((await read(file)).includes('href="/' + slug + '"'));
+    }
+    for (const suffix of ["", "/"]) {
+      const redirects = [];
+      const location = { pathname: "/" + slug + suffix, hash: "#secao-2", search: "", replace: url => redirects.push(url) };
+      const route = new vm.SourceTextModule(source, { context: vm.createContext({ location }) });
+      await route.link(() => {});
+      await route.evaluate();
+      assert.deepEqual(redirects, ["/" + slug + ".html#secao-2"]);
+    }
+  }
+});
+
 test("rota pública da SPA abre sem carregar o aplicativo ou scripts externos", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const source = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
