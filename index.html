@@ -1,6 +1,29 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#07131f"><meta name="description" content="Gerenciador completo de aquários"><link rel="icon" type="image/svg+xml" href="./icons/logo.svg"><link rel="manifest" href="./manifest.json"><link rel="stylesheet" href="./css/style.css"><link rel="stylesheet" href="./css/fauna.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"><title>Controle de Aquário</title></head>
-<body><div id="app"><div class="boot">Controle de Aquário <span>Preparando seu ambiente...</span></div></div><div id="toast" role="status"></div><script type="module">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#07131f"><meta name="description" content="Gerenciador completo de aquários"><link rel="icon" type="image/svg+xml" href="./icons/logo.svg">
+<script>
+  // Inicia apenas os recursos da rota atual, antes da primeira pintura.
+  const docRoute = location.pathname.match(/^\/(politica-de-privacidade|termos-de-servico)(?:\.html)?\/?$/);
+  function resource(rel, href, options = {}) {
+    const link = Object.assign(document.createElement("link"), { rel, href }, options);
+    if (rel === "stylesheet") link.setAttribute("blocking", "render");
+    document.head.append(link);
+  }
+  if (docRoute) {
+    resource("preload", "/js/documentos/" + docRoute[1] + ".html", { as: "fetch", crossOrigin: "anonymous" });
+    resource("stylesheet", "/css/documentos.css");
+    resource("modulepreload", "/js/documentos.js");
+  } else if (/^\/excluir-conta(?:\.html)?\/?$/.test(location.pathname)) {
+    resource("stylesheet", "/css/style.css");
+    resource("modulepreload", "/js/excluir-conta.js");
+  } else {
+    resource("manifest", "./manifest.json");
+    resource("stylesheet", "./css/style.css");
+    resource("stylesheet", "./css/fauna.css");
+    resource("stylesheet", "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css");
+  }
+</script>
+<title>Controle de Aquário</title></head>
+<body><div id="app"></div><div id="toast" role="status"></div><script type="module">
   // A hospedagem também pode servir a SPA para a rota pública.
   if (/^\/excluir-conta(?:\.html)?\/?$/.test(location.pathname)) {
     document.title = "Excluir conta — Controle de Aquário";
@@ -8,6 +31,7 @@
   } else if (/^\/(politica-de-privacidade|termos-de-servico)(?:\.html)?\/?$/.test(location.pathname)) {
     await import("/js/documentos.js");
   } else {
+    document.querySelector("#app").innerHTML = '<div class="boot">Controle de Aquário <span>Preparando seu ambiente...</span></div>';
     await Promise.all(["https://cdn.tailwindcss.com", "https://cdn.jsdelivr.net/npm/chart.js"].map(src =>
       new Promise(resolve => {
         const script = document.createElement("script");

@@ -229,7 +229,9 @@ test("backend público retorna resposta igual para solicitações e rejeita conf
 
 test("documentos públicos têm conteúdo estático, links recíprocos e rota independente da autenticação", async () => {
   const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
-  const source = (await read("index.html")).match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+  const index = await read("index.html");
+  assert.doesNotMatch(index.split('<script type="module">')[0], /Preparando seu ambiente/);
+  const source = index.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const routes = new Map([
     ["politica-de-privacidade", "Política de Privacidade"],
     ["termos-de-servico", "Termos de Serviço"]
