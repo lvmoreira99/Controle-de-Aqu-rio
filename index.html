@@ -5,8 +5,8 @@
   if (/^\/excluir-conta(?:\.html)?\/?$/.test(location.pathname)) {
     document.title = "Excluir conta — Controle de Aquário";
     await import("/js/excluir-conta.js");
-  } else if (/^\/(politica-de-privacidade|termos-de-servico)\/?$/.test(location.pathname)) {
-    location.replace(location.pathname.replace(/\/$/, "") + ".html" + location.search + location.hash);
+  } else if (/^\/(politica-de-privacidade|termos-de-servico)(?:\.html)?\/?$/.test(location.pathname)) {
+    await import("/js/documentos.js");
   } else {
     await Promise.all(["https://cdn.tailwindcss.com", "https://cdn.jsdelivr.net/npm/chart.js"].map(src =>
       new Promise(resolve => {

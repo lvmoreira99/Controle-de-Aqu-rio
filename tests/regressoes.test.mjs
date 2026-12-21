@@ -235,7 +235,7 @@ test("documentos públicos têm conteúdo estático, links recíprocos e rota in
     ["termos-de-servico", "Termos de Serviço"]
   ]);
   for (const [slug, title] of routes) {
-    const html = await read(slug + ".html");
+    const html = await read("js/documentos/" + slug + ".html");
     assert.ok(html.includes("<h1>" + title + "</h1>"));
     assert.match(html, /<time datetime="\d{4}-\d{2}-\d{2}"/);
     assert.doesNotMatch(html, /<script[^>]*src=/);
@@ -246,12 +246,21 @@ test("documentos públicos têm conteúdo estático, links recíprocos e rota in
       assert.ok((await read(file)).includes('href="/' + slug + '"'));
     }
     for (const suffix of ["", "/"]) {
-      const redirects = [];
-      const location = { pathname: "/" + slug + suffix, hash: "#secao-2", search: "", replace: url => redirects.push(url) };
-      const route = new vm.SourceTextModule(source, { context: vm.createContext({ location }) });
+      const modules = [];
+      const context = vm.createContext({ location: { pathname: "/" + slug + suffix } });
+      const route = new vm.SourceTextModule(source, {
+        context,
+        async importModuleDynamically(path) {
+          modules.push(path);
+          const module = new vm.SyntheticModule([], () => {}, { context });
+          await module.link(() => {});
+          await module.evaluate();
+          return module;
+        }
+      });
       await route.link(() => {});
       await route.evaluate();
-      assert.deepEqual(redirects, ["/" + slug + ".html#secao-2"]);
+      assert.deepEqual(modules, ["/js/documentos.js"]);
     }
   }
 });
