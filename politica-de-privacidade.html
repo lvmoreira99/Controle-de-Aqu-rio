@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#07131f">
+  <link rel="icon" href="/icons/logo.svg">
+  <link rel="stylesheet" href="/css/documentos.css">
+  <title>Política de Privacidade — Controle de Aquário</title>
+</head>
+<body id="inicio">
+  <header><a href="/"><img src="/icons/logo.svg" alt="" width="38" height="34">Controle de Aquário</a></header>
+  <div class="layout">
+    <aside>
+      <nav aria-label="Documentos e conta">
+        <a href="/politica-de-privacidade" aria-current="page">Política de Privacidade</a>
+        <a href="/termos-de-servico">Termos de Serviço</a>
+        <a href="/excluir-conta">Excluir conta</a>
+      </nav>
+      <details>
+        <summary>Nesta página</summary>
+        <nav aria-label="Seções">
+          <a href="#dados">Cadastro e registros</a>
+          <a href="#armazenamento">Armazenamento e proteção</a>
+          <a href="#fotos">Fotos e câmera</a>
+          <a href="#avisos">Notificações</a>
+          <a href="#fornecedores">Serviços externos</a>
+          <a href="#direitos">Seus direitos e opções</a>
+          <a href="#exclusao">Retenção e exclusão</a>
+          <a href="#contato">Responsável e contato</a>
+        </nav>
+      </details>
+    </aside>
+    <main>
+      <h1>Política de Privacidade</h1>
+      <time datetime="2026-12-21">Atualização em 21 de dezembro de 2026</time>
+      <p class="lead">Ao criar uma conta, você informa seus dados de cadastro. Depois, escolhe quais aquários, medições, despesas e imagens quer registrar. Veja onde essas informações ficam e como acessá-las ou apagá-las.</p>
+      <section id="dados">
+        <h2>Cadastro e registros</h2>
+        <p><strong>Conta.</strong> Usamos nome completo, telefone, e-mail e um identificador de usuário para manter seu perfil e associar seus registros à conta. O telefone é obrigatório para completar o perfil. O Supabase Auth processa a senha quando você escolhe essa forma de acesso. Se entrar com o Google, o serviço de autenticação recebe dados de identificação da sua conta Google.</p>
+        <p><strong>Histórico dos aquários.</strong> Conforme o que você preencher, guardamos características dos aquários, anotações, fotos, fauna e flora, movimentações, parâmetros da água, faixas ideais e rotinas realizadas ou pendentes. São esses registros que permitem acompanhar mudanças ao longo do tempo.</p>
+        <p><strong>Estoque e despesas.</strong> Itens, marcas, fornecedores, compras, quantidades, validades, custos, potência dos equipamentos e tarifa de energia alimentam os controles de estoque, relatórios e estimativas de consumo. Evite incluir informações pessoais de terceiros em campos livres.</p>
+      </section>
+      <section id="armazenamento">
+        <h2>Armazenamento e proteção</h2>
+        <p>O banco de dados PostgreSQL do Supabase armazena os registros da conta. Políticas de acesso por linha restringem a consulta e a alteração de registros pessoais conforme o usuário autenticado. As funções de exclusão no servidor usam permissões específicas para remover dados e arquivos.</p>
+        <p>O navegador mantém a sessão para que você continue conectado, salva a preferência de colunas da grade de aquários e guarda arquivos do aplicativo em cache. Em aparelhos compartilhados, use a opção Sair ao terminar.</p>
+      </section>
+      <section id="fotos">
+        <h2>Fotos e câmera</h2>
+        <p>Você pode selecionar imagens ou autorizar a câmera do navegador para tirar uma foto, sem áudio. A permissão pode ser revogada nas configurações do site. Ainda é possível escolher um arquivo sem usar a câmera.</p>
+        <p>As fotos de aquários, galeria, fauna e itens são enviadas ao espaço privado de arquivos do Supabase Storage. O aplicativo aceita JPG, PNG e WebP de até 5 MB por imagem. O caminho inclui o identificador da conta e uma versão do nome do arquivo. A imagem pode conter metadados de origem.</p>
+        <p>Para exibir uma imagem, o aplicativo gera um link temporário válido por uma hora. Quem tiver o link poderá abrir a foto durante esse período. Evite compartilhá-lo.</p>
+      </section>
+      <section id="avisos">
+        <h2>Notificações</h2>
+        <p>O sino no aplicativo mostra notificações dos últimos sete dias, incluindo avisos relacionados às rotinas e aos parâmetros da água. A conta guarda os avisos e seu estado de leitura. A consulta ocorre enquanto o aplicativo está aberto e dispensa permissão de notificações do sistema. Os e-mails de conta e exclusão são enviados separadamente.</p>
+      </section>
+      <section id="fornecedores">
+        <h2>Serviços externos</h2>
+        <p>Além do Supabase e do login opcional pelo Google, usamos o Cloudflare Turnstile para verificar solicitações públicas de exclusão. A Resend recebe o e-mail de destino e o conteúdo das mensagens de confirmação e conclusão da exclusão.</p>
+        <p>Para carregar fontes, ícones, gráficos e bibliotecas, o navegador se conecta a Google Fonts, cdnjs, jsDelivr, Tailwind CSS e esm.sh. Essas conexões e a verificação de segurança expõem dados técnicos, como endereço IP e informações do navegador, aos serviços acionados.</p>
+      </section>
+      <section id="direitos">
+        <h2>Seus direitos e opções</h2>
+        <p>A <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">LGPD</a> prevê direitos de confirmação de tratamento, acesso, correção, informação sobre compartilhamento e portabilidade conforme a regulamentação. Você também pode pedir anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desacordo com a lei.</p>
+        <p>Quando o tratamento depender de consentimento, você pode pedir informações sobre a recusa e suas consequências, revogar o consentimento e solicitar a eliminação dos dados, observadas as hipóteses legais de conservação. Você pode apresentar petição à ANPD.</p>
+        <p>Em <strong>Minha Conta</strong>, consulte seu perfil, corrija nome e telefone ou exporte registros em JSON e CSV. O e-mail é somente para leitura. Guarde os arquivos exportados em um local seguro.</p>
+      </section>
+      <section id="exclusao">
+        <h2>Retenção e exclusão</h2>
+        <p>Os registros vinculados à sua conta ficam disponíveis enquanto forem mantidos no serviço. Para apagar a conta, use a Zona de perigo em Minha Conta ou <a href="/excluir-conta">solicite a exclusão pelo navegador</a>. No pedido público, abra o link enviado ao e-mail cadastrado e confirme. O link expira 24 horas após o pedido.</p>
+        <p>A exclusão remove a conta, o perfil, as imagens e os registros associados. Se houver falha, o processamento pode ser retomado automaticamente. A fila de e-mails usa o endereço cifrado e identificadores de verificação. A rotina de limpeza remove entradas da fila com 24 horas ou mais e confirmações expiradas. Cópias que você baixou continuam no seu dispositivo.</p>
+      </section>
+      <section id="contato">
+        <h2>Responsável e contato</h2>
+        <p>Minuta em revisão. A identificação do controlador e o canal para solicitações de privacidade ainda precisam de confirmação. Consulte também os <a href="/termos-de-servico">Termos de Serviço</a>.</p>
+      </section>
+      <footer><a href="#inicio">Voltar ao início ↑</a></footer>
+    </main>
+  </div>
+  <script>
+    document.querySelector("details").open = matchMedia("(min-width: 801px)").matches;
+  </script>
+</body>
+</html>
