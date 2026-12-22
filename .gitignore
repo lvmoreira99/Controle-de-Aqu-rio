@@ -1,0 +1,7 @@
+node_modules/
+www/
+*.jks
+*.keystore
+controle-aquario-debug.apk
+*.apk
+/Play Store/

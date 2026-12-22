@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm.js";
 import { supabase } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
 import { dateBR, esc, localDate } from "./shared.js";
@@ -468,13 +469,13 @@ export async function renderRotinas(initialDate) {
       container.querySelector("#routine-description-count").textContent = `${descriptionInput.value.length}/1000`;
     });
     recurringDate.addEventListener("change", () => { recurringEnd.min = recurringDate.value; });
-    container.querySelector("[data-edit-task]")?.addEventListener("click", () => {
-      if (!window.confirm("Editar esta tarefa alterará todos os eventos da série. Datas removidas da programação serão excluídas, inclusive as concluídas. Continuar?")) return;
+    container.querySelector("[data-edit-task]")?.addEventListener("click", async () => {
+      if (!await confirmAction("Editar esta tarefa alterará todos os eventos da série. Datas removidas da programação serão excluídas, inclusive as concluídas. Continuar?", "Continuar")) return;
       container.remove();
       openTaskModal({ routine, mode: "edit" });
     });
-    container.querySelector("[data-delete-task]")?.addEventListener("click", () => {
-      if (!window.confirm("Esta ação não pode ser desfeita. Todos os eventos da série, inclusive os concluídos, serão excluídos. Continuar?")) return;
+    container.querySelector("[data-delete-task]")?.addEventListener("click", async () => {
+      if (!await confirmAction("Esta ação não pode ser desfeita. Todos os eventos da série, inclusive os concluídos, serão excluídos. Continuar?")) return;
       void run(async () => {
         const { data, error } = await supabase.from("rotinas").delete().eq("id", routine.id).select("id");
         if (error) throw error;
@@ -557,7 +558,7 @@ export async function renderRotinas(initialDate) {
       renderDayEvents();
     }
   });
-  root.addEventListener("click", event => {
+  root.addEventListener("click", async event => {
     const target = event.target.closest("button");
     if (!target) return;
     if (target.id === "routine-fab") openQuickAdd();
@@ -596,7 +597,7 @@ export async function renderRotinas(initialDate) {
         await refresh();
       }).catch(() => {});
     } else if (target.dataset.deleteRoutine) {
-      if (!window.confirm("Excluir este registro?")) return;
+      if (!await confirmAction("Excluir este registro?")) return;
       void run(async () => {
         const { data, error } = await supabase.from("rotinas").delete()
           .eq("id", target.dataset.deleteRoutine).select("id");

@@ -3,12 +3,15 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 
+const cardsSource = await readFile(new URL("../js/modules/cards.js", import.meta.url), "utf8");
+
 async function loadModule(path, imports, globals = {}, extraExports = "") {
   const context = vm.createContext({ console, ...globals });
   const source = (await readFile(new URL(path, import.meta.url), "utf8")) + extraExports;
   const module = new vm.SourceTextModule(source, { context });
   await module.link(specifier => {
-    const values = imports[specifier];
+    if (specifier === "./cards.js") return new vm.SourceTextModule(cardsSource, { context });
+    const values = specifier === "./confirm.js" ? { confirmAction: globals.confirm || globals.window?.confirm } : imports[specifier];
     if (!values) throw new Error(`Dependência não simulada: ${specifier}`);
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value);
@@ -1160,7 +1163,7 @@ test("visualizar, editar e excluir tarefa preservam tipo e exigem confirmação"
   assert.equal(view.fields.descricao.value, "Detalhes");
   assert.equal(view.fields.recurring_end.value, "2026-12-30");
   assert.ok(Object.values(view.fields).every(field => field.disabled));
-  view.buttons["[data-edit-task]"].click();
+  await view.buttons["[data-edit-task]"].click();
   const edit = modals[1];
   assert.equal(edit.title, "Editando tarefa");
   assert.doesNotMatch(edit.html, /data-task-type=/);
@@ -1175,10 +1178,10 @@ test("visualizar, editar e excluir tarefa preservam tipo e exigem confirmação"
   listeners.click({ target: { closest: () => ({ dataset: { viewTask: "r" } }) } });
   const secondView = modals[2];
   confirmation = false;
-  secondView.buttons["[data-delete-task]"].click();
+  await secondView.buttons["[data-delete-task]"].click();
   assert.equal(deletedId, undefined);
   confirmation = true;
-  secondView.buttons["[data-delete-task]"].click();
+  await secondView.buttons["[data-delete-task]"].click();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(deletedId, "r");
   assert.equal(secondView.container.removed, true);
@@ -2388,6 +2391,8 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
     }
   });
   await new Promise(resolve => setImmediate(resolve));
+  authListener("INITIAL_SESSION", { user });
+  assert.equal(timers.length, 0);
   authListener("PASSWORD_RECOVERY", { user });
   timers.shift()();
   await new Promise(resolve => setImmediate(resolve));
@@ -2401,5 +2406,159 @@ test("evento de recuperação mantém a tela de senha durante navegação e atua
   user = null;
   await app.refresh();
   assert.equal(screens.at(-1), "login");
+  user = { id: "previous" };
+  let finishProfile;
+  const pending = new Promise(resolve => { finishProfile = resolve; });
+  supabase.from = () => ({
+    select() { return this; },
+    eq() { return this; },
+    single() { return pending; }
+  });
+  const previous = app.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  user = null;
+  await app.refresh();
+  finishProfile({ data: { cadastro_completo: true, status_conta: "ativo" } });
+  await previous;
+  assert.equal(app.state.user, null);
+  assert.equal(app.state.profile, null);
+  assert.equal(screens.at(-1), "login");
   assert.equal(storage.has("recovery"), false);
+});
+
+test("abertura inicia o app sem aguardar scripts externos nem baixar Chart.js", { timeout: 2000 }, async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const source = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+  const app = {};
+  const scripts = [];
+  const context = vm.createContext({
+    location: { pathname: "/" },
+    document: {
+      querySelector: () => app,
+      createElement: () => ({}),
+      head: { append: script => scripts.push(script.src) }
+    }
+  });
+  const imports = [];
+  const route = new vm.SourceTextModule(source, {
+    context,
+    async importModuleDynamically(path) {
+      assert.match(app.innerHTML, /class="boot"/);
+      imports.push(path);
+      const module = new vm.SyntheticModule([], () => {}, { context });
+      await module.link(() => {});
+      await module.evaluate();
+      return module;
+    }
+  });
+  await route.link(() => {});
+  await route.evaluate();
+  assert.deepEqual(imports, ["./js/app.js"]);
+  assert.ok(!scripts.some(src => src.includes("chart.js")));
+});
+
+test("Google Android recebe o código somente na rota do aplicativo e uma única vez", async () => {
+  const window = {};
+  const codes = [];
+  const callback = "br.com.pettricor.controleaquario://auth/callback";
+  let receive, opened, options;
+  const auth = {
+    async signInWithOAuth(request) {
+      options = request.options;
+      return { data: { url: "https://example.test/google" } };
+    },
+    async exchangeCodeForSession(code) { codes.push(code); return {}; }
+  };
+  await loadModule("../scripts/native.js", {
+    "@capacitor/app": { App: {
+      async addListener(event, fn) { assert.equal(event, "appUrlOpen"); receive = fn; },
+      async getLaunchUrl() { return { url: callback + "?code=initial" }; }
+    } },
+    "@capacitor/browser": { Browser: { async open({ url }) { opened = url; } } },
+    "../js/supabaseClient.js": { supabase: { auth } },
+    "../js/app.js": { toast: assert.fail }
+  }, { window, URL });
+  await new Promise(resolve => setImmediate(resolve));
+  await window.startGoogleLogin();
+  assert.equal(options.redirectTo, callback);
+  assert.equal(options.skipBrowserRedirect, true);
+  assert.equal(opened, "https://example.test/google");
+  await receive({ url: callback + "/wrong?code=wrong" });
+  await receive({ url: callback + "?code=next" });
+  await receive({ url: callback + "?code=next" });
+  assert.deepEqual(codes, ["initial", "next"]);
+});
+
+test("cadastro revela a confirmação no quarto caractere e solicita os dados antes de enviar", async () => {
+  const app = {};
+  const button = {};
+  const elements = {};
+  for (const name of ["senha", "confirmarSenha", "nome", "telefone"]) {
+    const field = { hidden: true };
+    elements[name] = { value: "", closest: () => field, focus() {}, addEventListener(event, fn) { this[event] = fn; } };
+  }
+  const form = { elements, querySelector: selector => selector.startsWith("button") ? button : null };
+  const document = { querySelector: selector => ({ "#app": app, "#authform": form })[selector] };
+  const { renderAuth } = await loadModule("../js/modules/auth.js", {
+    "../supabaseClient.js": { supabase: {} },
+    "../app.js": { refresh() {}, toast: assert.fail }
+  }, { document, FormData: class extends Map { constructor() { super([["senha","123456"],["confirmarSenha","123456"]]); } } });
+  renderAuth(false, {}, "signup");
+  assert.match(app.innerHTML, /Criar conta com o Google/);
+  assert.match(app.innerHTML, /show-login[\s\S]*termos-de-servico[\s\S]*politica-de-privacidade/);
+  for (const value of ["123", "1234", "123", "123456"]) {
+    elements.senha.value = value;
+    elements.senha.input();
+    assert.equal(elements.confirmarSenha.disabled, value.length < 4);
+  }
+  assert.equal(elements.nome.closest().hidden, true);
+  await form.onsubmit({ preventDefault() {} });
+  assert.equal(elements.nome.closest().hidden, false);
+  assert.equal(elements.telefone.closest().hidden, false);
+  assert.equal(button.textContent, "Finalizar criação de conta");
+});
+
+test("cards paginam acima de 15 e reiniciam ao filtrar", async () => {
+  const { createPager, loadingCards } = await loadModule("../js/modules/cards.js", {});
+  const nav = { previousElementSibling: { scrollIntoView() {}, querySelector() {} }, querySelector() {} };
+  const rows = Array.from({ length: 101 }, (_, i) => i);
+  let visible;
+  const page = createPager(nav, () => { visible = page(rows, "a"); });
+  assert.equal(page(rows.slice(0, 15), "a").length, 15);
+  assert.equal(nav.hidden, true);
+  assert.equal(page(rows.slice(0, 16), "a").length, 10);
+  assert.equal(nav.hidden, false);
+  nav.onclick({ target: { closest: () => ({ dataset: { step: "1" } }) } });
+  assert.equal(visible[0], 10);
+  assert.equal(page(rows, "b")[0], 0);
+  for (const value of [20, 50, 100, 10]) {
+    nav.onchange({ target: { value } });
+    assert.equal(visible.length, value);
+  }
+  for (const key of ["aquarios", "fauna"]) {
+    assert.match(loadingCards(key), /skeleton/);
+    assert.doesNotMatch(loadingCards(key), /skeleton/);
+  }
+});
+
+test("tema acompanha o sistema e respeita a escolha manual ao reabrir", async () => {
+  const code = await readFile(new URL("../js/theme.js", import.meta.url), "utf8");
+  let saved, change, systemChange;
+  const system = { matches: false, addEventListener(_, fn) { systemChange = fn; } };
+  const dataset = {};
+  const open = () => vm.runInNewContext(code, {
+    window: { matchMedia: () => system },
+    document: { documentElement: { dataset }, querySelector() {}, addEventListener(_, fn) { change = fn; } },
+    localStorage: { getItem: () => saved, setItem(_, value) { saved = value; } }
+  });
+  open();
+  assert.equal(dataset.theme, "light");
+  system.matches = true;
+  systemChange();
+  assert.equal(dataset.theme, "dark");
+  change({ target: { id: "theme-mode", value: "light" } });
+  open();
+  assert.equal(dataset.theme, "light");
+  change({ target: { id: "theme-mode", value: "system" } });
+  assert.equal(dataset.theme, "dark");
 });

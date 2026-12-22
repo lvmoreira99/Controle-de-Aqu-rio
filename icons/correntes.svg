@@ -1,0 +1,149 @@
+<svg viewBox="0 0 420 280" fill="none" xmlns="http://w3.org">
+  <style>
+    :root {
+      --tom-agua: #3b6ea5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --tom-agua: #8ab4f8;
+      }
+    }
+    .agua-fill, .peixe {
+      fill: var(--tom-agua);
+      transition: fill 0.3s ease;
+    }
+    .correnteza-linha {
+      stroke: var(--tom-agua);
+      stroke-linecap: round;
+      fill: none;
+      transition: stroke 0.3s ease;
+    }
+    .stop-corrente {
+      stop-color: var(--tom-agua);
+      transition: stop-color 0.3s ease;
+    }
+  </style>
+
+  <defs>
+    <!-- Desfoques sutis para profundidade na água -->
+    <filter id="fundo-distante" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.4" />
+    </filter>
+    <filter id="plano-medio" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="0.45" />
+    </filter>
+
+    <!-- Degradês adaptáveis ao tema claro e escuro -->
+    <linearGradient id="grad-corrente-1" x1="70" y1="275" x2="430" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="stop-corrente" stop-opacity="0" />
+      <stop offset="45%" class="stop-corrente" stop-opacity="0.045" />
+      <stop offset="100%" class="stop-corrente" stop-opacity="0.025" />
+    </linearGradient>
+
+    <linearGradient id="grad-corrente-2" x1="150" y1="295" x2="440" y2="145" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="stop-corrente" stop-opacity="0" />
+      <stop offset="55%" class="stop-corrente" stop-opacity="0.06" />
+      <stop offset="100%" class="stop-corrente" stop-opacity="0.035" />
+    </linearGradient>
+
+    <linearGradient id="grad-canto" x1="260" y1="285" x2="435" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" class="stop-corrente" stop-opacity="0" />
+      <stop offset="60%" class="stop-corrente" stop-opacity="0.05" />
+      <stop offset="100%" class="stop-corrente" stop-opacity="0.04" />
+    </linearGradient>
+
+    <!-- Silhueta orgânica do peixe -->
+    <path id="fish-shape" fill-rule="evenodd" clip-rule="evenodd" d="
+      M 40,14
+      C 35,8.5 29,6 23,5.8
+      L 17.5,1.5
+      L 19.5,5.8
+      C 14.5,6.2 10.5,8.2 7.5,10.5
+      L 0,5.5
+      L 2.8,14
+      L 0,22.5
+      L 7.5,17.5
+      C 10.5,19.8 14.5,21.8 19.5,22.2
+      L 16.5,26.5
+      L 22,22.2
+      C 28.5,22 35,19.5 40,14 Z
+      M 31.5,11.2 A 1.35,1.35 0 1,0 31.5,13.9 A 1.35,1.35 0 1,0 31.5,11.2 Z
+    " />
+  </defs>
+
+  <!-- Grupo deslocado para direita e para baixo, sangrando além das bordas (420x280) -->
+  <g transform="translate(24, 18)">
+
+    <!-- CAMADA 1: Massa d'água e correnteza preenchendo até o canto inferior direito -->
+    <g>
+      <path fill="url(#grad-corrente-1)" d="
+        M 35,285
+        C 120,275 170,212 248,188
+        C 322,164 375,118 440,95
+        L 440,175
+        C 375,195 330,235 250,258
+        C 190,274 145,282 95,285 Z
+      " />
+      <path fill="url(#grad-corrente-2)" d="
+        M 115,285
+        C 195,268 250,222 325,186
+        C 375,162 410,148 440,138
+        L 440,285
+        L 115,285 Z
+      " />
+      <!-- Preenchimento extra de profundidade no extremo canto inferior direito -->
+      <path fill="url(#grad-canto)" d="
+        M 235,285
+        C 305,258 365,218 440,185
+        L 440,285 Z
+      " />
+
+      <!-- Filetes finos de correnteza -->
+      <path class="correnteza-linha" stroke-width="1.2" d="M 55,256 C 128,274 178,214 252,195 C 320,176 368,128 435,104" opacity="0.065" />
+      <path class="correnteza-linha" stroke-width="0.95" d="M 145,274 C 212,254 262,214 332,184 C 375,166 408,152 435,142" opacity="0.055" />
+      <path class="correnteza-linha" stroke-width="1.1" d="M 235,276 C 298,248 355,212 435,176" opacity="0.05" />
+      <path class="correnteza-linha" stroke-width="0.9" d="M 305,276 C 355,256 395,232 435,212" opacity="0.045" />
+    </g>
+
+    <!-- CAMADA 2: Plano distante (desfocado e sutil) -->
+    <g filter="url(#fundo-distante)">
+      <use href="#fish-shape" class="peixe" transform="translate(278, 168) rotate(-26) scale(0.36)" opacity="0.045" />
+      <use href="#fish-shape" class="peixe" transform="translate(358, 198) rotate(-18) scale(0.34)" opacity="0.045" />
+      <use href="#fish-shape" class="peixe" transform="translate(125, 232) rotate(-32) scale(0.38)" opacity="0.04" />
+      <use href="#fish-shape" class="peixe" transform="translate(378, 138) rotate(-14) scale(0.32)" opacity="0.04" />
+      <use href="#fish-shape" class="peixe" transform="translate(342, 244) rotate(-15) scale(0.35)" opacity="0.045" />
+      <circle cx="312" cy="154" r="2.2" class="agua-fill" opacity="0.04" />
+      <circle cx="372" cy="228" r="2.0" class="agua-fill" opacity="0.04" />
+    </g>
+
+    <!-- CAMADA 3: Plano intermediário -->
+    <g filter="url(#plano-medio)">
+      <use href="#fish-shape" class="peixe" transform="translate(208, 174) rotate(-15) scale(0.62)" opacity="0.08" />
+      <use href="#fish-shape" class="peixe" transform="translate(302, 184) rotate(-22) scale(0.58)" opacity="0.085" />
+      <use href="#fish-shape" class="peixe" transform="translate(174, 200) rotate(-20) scale(0.54)" opacity="0.075" />
+      <use href="#fish-shape" class="peixe" transform="translate(312, 218) rotate(-15) scale(0.52)" opacity="0.075" />
+      <use href="#fish-shape" class="peixe" transform="translate(282, 240) rotate(-12) scale(0.45)" opacity="0.065" />
+      <circle cx="294" cy="164" r="1.8" class="agua-fill" opacity="0.075" />
+      <circle cx="352" cy="236" r="1.6" class="agua-fill" opacity="0.07" />
+    </g>
+
+    <!-- CAMADA 4: Primeiro plano (maiores, nítidos e bem posicionados no canto) -->
+    <g>
+      <!-- Líder superior direito -->
+      <use href="#fish-shape" class="peixe" transform="translate(326, 134) rotate(-34) scale(1.06)" opacity="0.16" />
+      <!-- Segundo destaque central -->
+      <use href="#fish-shape" class="peixe" transform="translate(234, 202) rotate(-15) scale(0.95)" opacity="0.14" />
+      <!-- Destaque extra preenchendo o canto inferior direito -->
+      <use href="#fish-shape" class="peixe" transform="translate(345, 224) rotate(-20) scale(0.76)" opacity="0.12" />
+      <!-- Par inferior esquerdo -->
+      <use href="#fish-shape" class="peixe" transform="translate(148, 224) rotate(-22) scale(0.72)" opacity="0.115" />
+      <use href="#fish-shape" class="peixe" transform="translate(192, 234) rotate(-9) scale(0.68)" opacity="0.11" />
+
+      <!-- Bolhas próximas -->
+      <circle cx="348" cy="116" r="2.3" class="agua-fill" opacity="0.11" />
+      <circle cx="376" cy="208" r="2.0" class="agua-fill" opacity="0.10" />
+      <circle cx="256" cy="190" r="1.7" class="agua-fill" opacity="0.095" />
+    </g>
+
+  </g>
+</svg>

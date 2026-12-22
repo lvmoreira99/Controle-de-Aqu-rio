@@ -1,3 +1,5 @@
+import { confirmAction } from "./confirm.js";
+import { loadingCards, createPager } from "./cards.js";
 import { supabase, BUCKET, deleteMedia, uploadMedia, signedMediaUrl } from "../supabaseClient.js";
 import { modal, navigateToAquarium, run, state, toast } from "../app.js";
 import { aquariumOptions, attachImagePreview, brl, dateBR, esc, fetchRows, fetchWaterParameters, formModal, localDate } from "./shared.js";
@@ -43,7 +45,8 @@ export async function renderAquarios() {
         </div>
       </div>
     </div>
-    <section class="aquarium-grid" id="aquarium-grid" aria-live="polite"><p class="empty">Carregando aquários...</p></section>`;
+    <section class="aquarium-grid" id="aquarium-grid" aria-live="polite">${loadingCards("aquarios")}</section>
+    <nav class="pager" aria-label="Paginação" hidden></nav><div class="currents" aria-hidden="true"></div>`;
 
   const grid = root.querySelector("#aquarium-grid");
   const search = root.querySelector("#aquarium-search");
@@ -54,6 +57,7 @@ export async function renderAquarios() {
   let parameterLabels = new Map();
   const savedColumns = localStorage.getItem("aquarium-grid-columns");
   columnPicker.value = ["1", "2", "3"].includes(savedColumns) ? savedColumns : "3";
+  grid.dataset.columns = columnPicker.value;
   const columnCombo = root.querySelector(".aquarium-columns-combobox");
   const columnInput = root.querySelector("#aquarium-columns-input");
   const columnPopup = root.querySelector(".aquarium-columns-popup");
@@ -187,12 +191,13 @@ export async function renderAquarios() {
     await draw();
   };
 
+  const paginate = createPager(root.querySelector(".pager"), () => draw().catch(error => toast(error.message)));
   const draw = async () => {
     grid.dataset.columns = columnPicker.value;
     const needle = search.value.trim().toLocaleLowerCase("pt-BR");
-    const visible = aquariums.filter(aquarium =>
+    const visible = paginate(aquariums.filter(aquarium =>
       `${aquarium.nome} ${aquarium.categoria_agua} ${aquarium.tipo_filtragem} ${aquarium.status}`.toLocaleLowerCase("pt-BR").includes(needle)
-    );
+    ), needle);
     if (!visible.length) {
       grid.innerHTML = `<p class="empty">${aquariums.length ? "Nenhum aquário corresponde à busca." : "Nenhum aquário cadastrado."}</p>`;
       return;
@@ -346,7 +351,7 @@ export async function renderAquarios() {
       modal(`Foto — ${dateBR(photo.data_foto)}`, `<img class="lightbox-image" src="${esc(image.src)}" alt="${esc(photo.titulo || aquarium.nome)}"><p>${esc(photo.descricao || "")}</p>`);
     });
     galleryModal.querySelectorAll("[data-photo-delete]").forEach(button => button.onclick = async () => {
-      if (!confirm("Excluir esta foto da galeria?")) return;
+      if (!await confirmAction("Excluir esta foto da galeria?")) return;
       const photo = rows.find(row => row.id === button.dataset.photoDelete);
       await run(async () => {
         const { error } = await supabase.from("aquario_galeria").delete().eq("id", photo.id);
@@ -417,7 +422,7 @@ export async function renderAquarios() {
     rangeModal.querySelectorAll("[data-range-edit]").forEach(button => button.onclick = () =>
       openRangeForm(aquarium, rows.find(row => row.id === button.dataset.rangeEdit), rangeModal));
     rangeModal.querySelectorAll("[data-range-delete]").forEach(button => button.onclick = async () => {
-      if (!confirm("Excluir esta faixa ideal?")) return;
+      if (!await confirmAction("Excluir esta faixa ideal?")) return;
       await run(async () => {
         const { error } = await supabase.from("faixas_ideais_parametros").delete().eq("id", button.dataset.rangeDelete);
         if (error) throw error;
@@ -529,7 +534,7 @@ export async function renderAquarios() {
       const warning = mode === "migrate"
         ? `Migrar fauna e itens para ${destination.options[destination.selectedIndex].text} e apagar os demais dados de ${aquarium.nome}?`
         : `Excluir permanentemente ${aquarium.nome}, sua fauna e os demais dados associados? As compras de itens serão preservadas e desvinculadas.`;
-      if (!confirm(warning)) return;
+      if (!await confirmAction(warning)) return;
 
       const button = container.querySelector("#confirm-aquarium-delete");
       button.disabled = true;

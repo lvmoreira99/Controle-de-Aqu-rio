@@ -1,3 +1,5 @@
+import { confirmAction } from "./confirm.js";
+import { loadingCards, createPager } from "./cards.js";
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, toast } from "../app.js";
 import { aquariumOptions, attachFilterToggle, attachImagePreview, brl, dateBR, esc, formModal, localDate } from "./shared.js";
@@ -61,8 +63,8 @@ export async function renderFauna(initialAquariumId = "") {
         <option value="doado">Doados</option><option value="vendido">Vendidos</option></select>
     </div>
     <section id="fauna-cards" class="fauna-grid" aria-label="Registros de fauna e flora">
-      <p class="empty">Carregando...</p>
-    </section>`;
+      ${loadingCards("fauna")}</section>
+    <nav class="pager" aria-label="Paginação" hidden></nav><div class="currents" aria-hidden="true"></div>`;
 
   attachFilterToggle(root.querySelector("#fauna-filter-toggle"), root.querySelector("#fauna-filters"));
   const aquariumFilter = root.querySelector("#fauna-aquarium");
@@ -93,6 +95,7 @@ export async function renderFauna(initialAquariumId = "") {
     [groups, balances, purchases, movements, legacy] = results.map(result => result.data || []);
   };
 
+  const paginate = createPager(root.querySelector(".pager"), () => draw().catch(error => toast(error.message)));
   const draw = async () => {
     const aquariumId = aquariumFilter.value;
     const status = root.querySelector("#fauna-status").value;
@@ -109,6 +112,7 @@ export async function renderFauna(initialAquariumId = "") {
       return movements.some(move => move.grupo_id === group.id && move.status === status && (!aquariumId || move.aquario_origem_id === aquariumId)) ||
         legacy.some(row => row.grupo_id === group.id && row.status === status && (!aquariumId || row.aquario_id === aquariumId));
     }).sort((a, b) => Number(groupTotal(a.id, aquariumId) === 0) - Number(groupTotal(b.id, aquariumId) === 0));
+    visibleGroups = paginate(visibleGroups, JSON.stringify([query, status, aquariumId]));
     const grid = root.querySelector("#fauna-cards");
     grid.innerHTML = visibleGroups.map((group, index) => {
       const total = groupTotal(group.id, aquariumId);
@@ -413,7 +417,7 @@ export async function renderFauna(initialAquariumId = "") {
   };
 
   const deleteEntry = async entry => {
-    if (!confirm("Excluir esta entrada e retirar sua quantidade do saldo?")) return;
+    if (!await confirmAction("Excluir esta entrada e retirar sua quantidade do saldo?")) return;
     const { error } = await supabase.rpc("fauna_excluir_entrada", { p_entrada_id: entry.id });
     if (error) throw error;
     toast("Entrada excluída.");

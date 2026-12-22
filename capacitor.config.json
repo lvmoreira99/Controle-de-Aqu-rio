@@ -1,0 +1,12 @@
+{
+  "appId": "br.com.pettricor.controleaquario",
+  "appName": "Controle de Aquário",
+  "webDir": "www",
+  "backgroundColor": "#07131f",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}

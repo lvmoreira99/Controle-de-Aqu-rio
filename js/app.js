@@ -63,12 +63,16 @@ export async function run(action) {
 export function modal(title, body) {
   const wrapper = document.createElement("div");
   wrapper.className = "modalback";
-  wrapper.innerHTML = `<section class="modal"><div class="modalhead"><h2>${escapeHtml(title)}</h2>
+  wrapper.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><div class="modalhead"><h2>${escapeHtml(title)}</h2>
     <button class="btn" data-close aria-label="Fechar">✕</button></div>${body}</section>`;
   wrapper.addEventListener("click", event => {
     if (event.target === wrapper || event.target.closest("[data-close]")) wrapper.remove();
   });
+  wrapper.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !event.defaultPrevented && !wrapper.querySelector('[aria-expanded="true"],dialog[open]')) wrapper.remove();
+  });
   document.body.append(wrapper);
+  wrapper.querySelector("[data-close]")?.focus?.();
   return wrapper;
 }
 

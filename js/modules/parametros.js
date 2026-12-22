@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm.js";
 import { supabase } from "../supabaseClient.js";
 import { run, toast } from "../app.js";
 import { aquariumOptions, esc, fetchWaterParameters, formModal, localDate } from "./shared.js";
@@ -98,6 +99,7 @@ export async function renderParametros(initialAquariumId = "") {
   };
 
   const drawChart = () => {
+    const light = document.documentElement?.dataset.theme === "light";
     if (activeChart) activeChart.destroy();
     const aquarium = selectedAquarium();
     const key = parameterSelect.value;
@@ -135,7 +137,7 @@ export async function renderParametros(initialAquariumId = "") {
     const datasets = [{
       label: availableParameters().find(([value]) => value === key)?.[1] || key,
       data: data.map(row => Number(row[key])),
-      borderColor: "#22d3ee",
+      borderColor: light ? "#145ec5" : "#22d3ee",
       backgroundColor: "#22d3ee22",
       fill: true,
       tension: 0.25
@@ -165,11 +167,11 @@ export async function renderParametros(initialAquariumId = "") {
         maintainAspectRatio: false,
         interaction: { intersect: false, mode: "index" },
         scales: {
-          x: { ticks: { color: "#91a6b7" }, grid: { color: "#263c4d" } },
-          y: { ticks: { color: "#91a6b7" }, grid: { color: "#263c4d" } }
+          x: { ticks: { color: light ? "#526072" : "#91a6b7" }, grid: { color: light ? "#dde3eb" : "#263c4d" } },
+          y: { ticks: { color: light ? "#526072" : "#91a6b7" }, grid: { color: light ? "#dde3eb" : "#263c4d" } }
         },
         plugins: {
-          legend: { labels: { color: "#e8f2f8" } }
+          legend: { labels: { color: light ? "#202733" : "#e8f2f8" } }
         }
       }
     });
@@ -274,7 +276,7 @@ export async function renderParametros(initialAquariumId = "") {
   };
 
   const deleteMeasurement = async row => {
-    if (!confirm("Excluir esta medição?")) return;
+    if (!await confirmAction("Excluir esta medição?")) return;
     await run(async () => {
       const { error } = await supabase.from("parametros_agua").delete().eq("id", row.id);
       if (error) throw error;

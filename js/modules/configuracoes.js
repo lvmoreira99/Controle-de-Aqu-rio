@@ -1,8 +1,9 @@
+import { confirmAction } from "./confirm.js";
 import { createPasswordVerificationClient, supabase } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v83";
+const APP_VERSION = "v85";
 
 const tables = [
   "profiles",
@@ -55,6 +56,10 @@ export async function renderConfiguracoes() {
       <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="18" value="${esc(profile.telefone || "")}"></label>
       <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
     </form></section>
+    <section class="card section-card"><h2>Aparência</h2>
+      <label class="field"><span>Tema neste dispositivo</span>
+        <select id="theme-mode"><option value="system">Seguir o sistema</option><option value="light">Claro</option><option value="dark">Escuro</option></select>
+      </label></section>
     <section class="card section-card"><h2>Senha de acesso</h2>
       <p class="muted">Use seu e-mail e sua senha para entrar, inclusive se você também usa o Google.</p>
       <button class="btn" id="password-action" type="button" disabled>Verificando senha...</button>
@@ -75,6 +80,8 @@ export async function renderConfiguracoes() {
       <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>
     <section class="card section-card"><h2>Versão do app</h2><p>${APP_VERSION}</p></section>`;
 
+  const theme = root.querySelector("#theme-mode");
+  if (theme) theme.value = document.documentElement?.dataset.preference || "system";
   const phoneInput = root.querySelector('[name="telefone"]');
   phoneInput.addEventListener("input", () => maskPhone(phoneInput));
   maskPhone(phoneInput);
@@ -307,7 +314,7 @@ export async function renderConfiguracoes() {
   });
 
   root.querySelector("#delete-account").onclick = () => run(async () => {
-    if (!confirm("Confirma a exclusão PERMANENTE da sua conta e de todos os dados?")) return;
+    if (!await confirmAction("Confirma a exclusão PERMANENTE da sua conta e de todos os dados?")) return;
     if (prompt('Para confirmar, digite "EXCLUIR".') !== "EXCLUIR") return;
     const { data, error } = await supabase.functions.invoke("exclusao-conta", { body: { acao: "minha_conta" } });
     if (error) throw new Error("Não foi possível concluir a exclusão. Se iniciada, ela será retomada automaticamente.");

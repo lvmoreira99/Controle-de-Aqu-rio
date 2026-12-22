@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm.js";
 import { supabase } from "../supabaseClient.js";
 import { modal, run, state, toast } from "../app.js";
 
@@ -171,12 +172,12 @@ export function openCatalogList({ title, subtitle, rows, onEdit, onAdd, onDelete
       : `<p class="empty">Nenhum registro encontrado.</p>`;
   };
   searchInput.addEventListener("input", render);
-  list.addEventListener("click", event => {
+  list.addEventListener("click", async event => {
     const control = event.target.closest("[data-action]");
     const row = rows.find(item => item.id === control?.closest("[data-id]")?.dataset.id);
     if (!row) return;
     if (control.dataset.action === "edit") return onEdit(row, dialog);
-    if (!window.confirm(`Excluir "${row.nome}"?`)) return;
+    if (!await confirmAction(`Excluir "${row.nome}"?`)) return;
     void run(async () => {
       await onDelete(row);
       rows.splice(rows.indexOf(row), 1);

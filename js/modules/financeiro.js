@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm.js";
 import { supabase } from "../supabaseClient.js";
 import { run, toast } from "../app.js";
 import { aquariumOptions, attachCatalogManager, brl, dateBR, esc, fetchCatalogOptions, formModal, localDate } from "./shared.js";
@@ -223,7 +224,7 @@ export async function renderFinanceiro() {
   };
 
   const deleteRecord = async (table, record, label, reloadAfter) => {
-    if (!confirm(`Excluir ${label}?`)) return;
+    if (!await confirmAction(`Excluir ${label}?`)) return;
     const { error } = await supabase.from(table).delete().eq("id", record.id);
     if (error) throw error;
     toast(`${label} excluída.`);

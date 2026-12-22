@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm.js";
 import { supabase, deleteMedia, signedMediaUrl, uploadMedia } from "../supabaseClient.js";
 import { modal, run, toast } from "../app.js";
 import { aquariumOptions, attachCatalogManager, attachFilterToggle, attachImagePreview, brl, dateBR, enhanceCatalogSelect, esc, formModal, localDate, normalizeSuggestion, openCatalogList } from "./shared.js";
@@ -593,7 +594,7 @@ export async function renderItens(initialAquariumId = "") {
   };
 
   const deleteItem = async item => {
-    if (!confirm(`Excluir a compra de ${item.subcategoria_item}?`)) return;
+    if (!await confirmAction(`Excluir a compra de ${item.subcategoria_item}?`)) return;
     await run(async () => {
       const { error } = await supabase.from("itens").delete().eq("id", item.id);
       if (error) throw error;
