@@ -35,6 +35,7 @@ if (document.querySelector("#app")) {
         <li><strong>Informe seu e-mail</strong><p>Use o endereço cadastrado no Controle de Aquário, inclusive se você entra pelo Google.</p></li>
         <li><strong>Confira sua caixa de entrada</strong><p>Se houver uma conta com esse e-mail, enviaremos um link de confirmação. Confira também a pasta de spam.</p></li>
         <li><strong>Confirme pelo link</strong><p>Abra o link e selecione “Confirmar exclusão da conta”. A exclusão só começa após essa confirmação.</p></li>
+        <li><strong>Receba a confirmação por e-mail</strong><p>Assim que a exclusão for concluída, enviaremos um novo e-mail para confirmar que sua conta foi excluída.</p></li>
       </ol>
       <p class="notice"><strong>A exclusão é definitiva.</strong> Serão removidos seu perfil, aquários, fotos, registros e configurações.</p>
     </aside>
