@@ -582,7 +582,9 @@ function fieldMarkup(field, record, modalId) {
   const value = record[field.name] ?? field.value ?? "";
   const required = field.required ? "required" : "";
   const layout = field.fullWidth ? " field-wide" : "";
-  const label = `<label for="${modalId}-${field.name}">${esc(field.label)}</label>`;
+  const label = field.shortLabel
+    ? `<label for="${modalId}-${field.name}" aria-label="${esc(field.label)} em centímetros"><span>${esc(field.label)}</span><abbr title="${esc(field.label)}">${esc(field.shortLabel)}</abbr></label>`
+    : `<label for="${modalId}-${field.name}">${esc(field.label)}</label>`;
 
   if (field.type === "search-select") {
     const options = field.options || [];

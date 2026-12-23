@@ -249,9 +249,9 @@ export async function renderAquarios() {
     { name: "categoria_agua", label: "Tipo de água", type: "select", required: true, value: "doce", options: [
       { value: "doce", label: "Doce" }, { value: "marinho", label: "Salgado" }
     ] },
-    { name: "comprimento_cm", label: "Comprimento (cm)", type: "number", step: "0.01", min: 0.01, required: true },
-    { name: "largura_cm", label: "Largura (cm)", type: "number", step: "0.01", min: 0.01, required: true },
-    { name: "altura_cm", label: "Altura (cm)", type: "number", step: "0.01", min: 0.01, required: true },
+    { name: "comprimento_cm", label: "Comprimento", shortLabel: "Comp.", type: "number", step: "0.01", min: 0.01, required: true },
+    { name: "largura_cm", label: "Largura", shortLabel: "Larg.", type: "number", step: "0.01", min: 0.01, required: true },
+    { name: "altura_cm", label: "Altura", shortLabel: "Alt.", type: "number", step: "0.01", min: 0.01, required: true },
     { name: "tipo_filtragem", label: "Tipo de filtragem", type: "select", required: true, value: "Sump", options: [
       { value: "Canister", label: "Canister" }, { value: "Hang-On", label: "Hang-On" }, { value: "Sump", label: "Sump" }
     ] },

@@ -3,12 +3,12 @@ const SENT_MESSAGE = "Se houver uma conta associada ao endereço de e-mail infor
 
 if (document.querySelector("#app")) {
   document.body.innerHTML = `
-  <main class="auth-page">
+  <main class="auth-page deletion-page">
+    <div class="deletion-layout">
     <section class="auth-card" aria-labelledby="page-title">
       <div class="auth-brand"><img src="/icons/logo.svg" width="42" height="42" alt=""><strong>Controle de Aquário</strong></div>
       <div class="auth-intro">
-        <h1 id="page-title">Solicitar a exclusão da minha conta e dados</h1>
-        <p>A exclusão é definitiva. Serão removidos seu perfil, aquários, fotos, registros e configurações.</p>
+        <h1 id="page-title" tabindex="-1">Solicitar exclusão da conta</h1>
       </div>
       <form id="request-form" class="auth-form">
         <div class="field">
@@ -29,6 +29,16 @@ if (document.querySelector("#app")) {
       </nav>
       <p class="auth-footnote"><a class="auth-link" href="/">Voltar ao Controle de Aquário</a></p>
     </section>
+    <aside class="deletion-guide" aria-labelledby="guide-title">
+      <h2 id="guide-title">Como funciona a exclusão?</h2>
+      <ol>
+        <li><strong>Informe seu e-mail</strong><p>Use o endereço cadastrado no Controle de Aquário, inclusive se você entra pelo Google.</p></li>
+        <li><strong>Confira sua caixa de entrada</strong><p>Se houver uma conta com esse e-mail, enviaremos um link de confirmação. Confira também a pasta de spam.</p></li>
+        <li><strong>Confirme pelo link</strong><p>Abra o link e selecione “Confirmar exclusão da conta”. A exclusão só começa após essa confirmação.</p></li>
+      </ol>
+      <p class="notice"><strong>A exclusão é definitiva.</strong> Serão removidos seu perfil, aquários, fotos, registros e configurações.</p>
+    </aside>
+    </div>
   </main>
   `;
 }
@@ -38,6 +48,13 @@ const confirmForm = document.querySelector("#confirm-form");
 const requestButton = document.querySelector("#request-button");
 const confirmButton = document.querySelector("#confirm-button");
 const message = document.querySelector("#message");
+const title = document.querySelector("#page-title");
+function showReceipt(heading, description) {
+  title.textContent = heading;
+  message.textContent = description;
+  title.closest(".auth-card").classList.add("receipt");
+  title.focus();
+}
 const token = new URLSearchParams(location.hash.slice(1)).get("token");
 
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
@@ -57,6 +74,7 @@ async function post(body) {
 
 if (token !== null) {
   requestForm.hidden = true;
+  title.textContent = "Confirmar exclusão da conta";
   confirmForm.hidden = false;
   if (!/^[A-Za-z0-9_-]{43,128}$/.test(token)) {
     confirmButton.disabled = true;
@@ -68,7 +86,7 @@ if (token !== null) {
       message.textContent = "Processando a exclusão...";
       try {
         await post({ acao: "confirmar", token });
-        message.textContent = "A confirmação foi recebida. A exclusão será processada.";
+        showReceipt("Confirmação recebida", "A exclusão da conta será processada.");
         confirmForm.hidden = true;
       } catch (error) {
         message.textContent = error.message;
@@ -93,6 +111,7 @@ if (token !== null) {
     widget = window.turnstile.render("#verification", {
       sitekey: config.siteKey,
       action: "exclusao_conta",
+      size: document.querySelector("#verification")?.clientWidth < 300 ? "compact" : "normal",
       callback: () => { requestButton.disabled = false; },
       "expired-callback": () => { requestButton.disabled = true; },
       "error-callback": () => {
@@ -121,7 +140,7 @@ if (token !== null) {
         verificacao: verification
       });
       requestForm.hidden = true;
-      message.textContent = SENT_MESSAGE;
+      showReceipt("Solicitação de exclusão recebida", SENT_MESSAGE);
     } catch (error) {
       message.textContent = error.message;
       window.turnstile.reset(widget);

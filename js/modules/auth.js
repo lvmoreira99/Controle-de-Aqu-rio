@@ -32,15 +32,16 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
 
   app.innerHTML = `
     <main class="auth-page">
-      <section class="auth-card">
+      <section class="auth-card${onboarding ? " onboarding" : ""}">
         <div class="auth-brand">
           <span class="auth-logo"><i class="fa-solid fa-fish-fins"></i></span>
           <span>Controle de <strong>Aquário</strong></span>
         </div>
         <div class="auth-intro">
-          <h1>${onboarding ? "Complete seu cadastro" : (isRecovery ? "Defina sua nova senha" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta"))}</h1>
+          ${onboarding ? '<span class="step-label">Acesso confirmado · Etapa 2 de 2</span>' : ""}
+          <h1>${onboarding ? "Finalize seu perfil" : (isRecovery ? "Defina sua nova senha" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta"))}</h1>
           <p>${onboarding
-            ? "Só precisamos destas informações para liberar seu acesso."
+            ? "Confira seu nome e informe seu telefone com DDD. Ao salvar, você já poderá cadastrar seu primeiro aquário."
             : (isRecovery ? "Escolha uma nova senha para sua conta." : (isSignup ? "Cadastre-se para organizar e acompanhar seus aquários." : "Entre para continuar acompanhando seus aquários."))}</p>
         </div>
 
@@ -48,7 +49,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
           <form id="authform" class="auth-form">
             <div class="field"><label for="nome">Nome completo</label><input id="nome" name="nome" autocomplete="name" required minlength="2" value="${safeName}" placeholder="Como podemos chamar você?"></div>
             <div class="field"><label for="telefone">Telefone</label><input id="telefone" name="telefone" type="tel" autocomplete="tel" required placeholder="(21) 99999-9999" value="${safePhone}"></div>
-            <button class="btn primary auth-submit" type="submit">Salvar e continuar</button>
+            <button class="btn primary auth-submit" type="submit">Salvar e acessar meus aquários</button>
           </form>
         ` : isRecovery ? `
           <form id="authform" class="auth-form">

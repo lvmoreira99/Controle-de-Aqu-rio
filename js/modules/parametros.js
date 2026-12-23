@@ -27,7 +27,7 @@ export async function renderParametros(initialAquariumId = "") {
       <p class="muted">Registre medições, acompanhe tendências e compare com suas faixas ideais.</p></div>
       <button class="btn primary" id="measurement-add"><i class="fa-solid fa-plus"></i> Nova medição</button>
     </div>
-    <div class="toolbar">
+    <div class="toolbar chart-filters">
       <label class="field inline-field">Aquário<select class="search" id="parameter-aquarium"></select></label>
       <label class="field inline-field">Parâmetro<select class="search" id="chart-parameter"></select></label>
       <label class="field inline-field">Período<select class="search" id="chart-period">

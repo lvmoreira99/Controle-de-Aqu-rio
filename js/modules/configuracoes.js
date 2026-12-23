@@ -3,7 +3,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v85";
+const APP_VERSION = "v86";
 
 const tables = [
   "profiles",
@@ -50,35 +50,43 @@ export async function renderConfiguracoes() {
 
   root.innerHTML = `<div class="pagehead"><div><div class="eyebrow">PREFERÊNCIAS E DADOS</div><h1>Minha Conta</h1>
     <p class="muted">Gerencie seu perfil, tarifa de energia, exportações e privacidade.</p></div></div>
-    <section class="card section-card"><h2>Perfil</h2><form id="profile-form" class="formgrid">
+    <div class="account-settings">
+      <div class="account-group">
+        <h2>Perfil e preferências</h2>
+        <section class="card section-card"><h3>Perfil</h3><form id="profile-form" class="formgrid">
       <label class="field"><span>Nome</span><input name="nome" required maxlength="120" value="${esc(profile.nome)}"></label>
       <label class="field"><span>E-mail</span><input type="email" value="${esc(profile.email)}" readonly></label>
       <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="18" value="${esc(profile.telefone || "")}"></label>
       <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
     </form></section>
-    <section class="card section-card"><h2>Aparência</h2>
+        <section class="card section-card"><h3>Aparência</h3>
       <label class="field"><span>Tema neste dispositivo</span>
         <select id="theme-mode"><option value="system">Seguir o sistema</option><option value="light">Claro</option><option value="dark">Escuro</option></select>
       </label></section>
-    <section class="card section-card"><h2>Senha de acesso</h2>
-      <p class="muted">Use seu e-mail e sua senha para entrar, inclusive se você também usa o Google.</p>
-      <button class="btn" id="password-action" type="button" disabled>Verificando senha...</button>
-      <p class="muted" id="password-status" role="status"></p></section>
-    <section class="card section-card"><h2>Tarifa de energia</h2><form id="tariff-form" class="tariff-form">
+        <section class="card section-card"><h3>Tarifa de energia</h3><form id="tariff-form" class="tariff-form">
       <label class="field"><span>Valor por kWh (R$)</span><input name="tarifa_kwh" type="number" min="0" step="0.0001" required value="${esc(settings.tarifa_kwh)}"></label>
       <button class="btn primary" type="submit">Salvar tarifa</button>
     </form><p class="muted">Usada para estimar o custo mensal dos equipamentos cadastrados.</p></section>
-    <section class="card section-card"><h2>Backup e relatórios</h2><p class="muted">Os arquivos incluem apenas dados que sua conta tem permissão para consultar.</p>
+      </div>
+      <div class="account-group">
+        <h2>Segurança e dados</h2>
+        <section class="card section-card"><h3>Senha de acesso</h3>
+      <p class="muted">Use seu e-mail e sua senha para entrar, inclusive se você também usa o Google.</p>
+      <button class="btn" id="password-action" type="button" disabled>Verificando senha...</button>
+      <p class="muted" id="password-status" role="status"></p></section>
+        <section class="card section-card"><h3>Backup e relatórios</h3><p class="muted">Os arquivos incluem apenas dados que sua conta tem permissão para consultar.</p>
       <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
       <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
-    <section class="card section-card"><h2>Privacidade e termos</h2>
+        <section class="card section-card"><h3>Privacidade e termos</h3>
       <div class="toolbar">
         <a class="btn" href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>
         <a class="btn" href="/termos-de-servico" target="_blank" rel="noopener">Termos de Serviço</a>
       </div></section>
-    <section class="card dangerzone section-card"><h2>Zona de perigo</h2><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
+      </div>
+      <section class="card dangerzone section-card"><h3>Exclusão da conta</h3><p class="muted">A exclusão remove permanentemente sua conta e os dados associados. Esta ação não pode ser desfeita.</p>
       <button class="btn danger" id="delete-account">Excluir minha conta e dados</button></section>
-    <section class="card section-card"><h2>Versão do app</h2><p>${APP_VERSION}</p></section>`;
+      <footer>Versão do app · ${APP_VERSION}</footer>
+    </div>`;
 
   const theme = root.querySelector("#theme-mode");
   if (theme) theme.value = document.documentElement?.dataset.preference || "system";

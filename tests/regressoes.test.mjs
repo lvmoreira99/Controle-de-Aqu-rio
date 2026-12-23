@@ -65,6 +65,7 @@ async function loadDeletionPage({ hash = "", responses = [] } = {}) {
       reportValidity() { return true; }
     };
   }
+  elements["page-title"] = { closest: () => ({ classList: { add() {} } }), focus() { this.focused = true; } };
   const calls = [];
   const turnstile = {
     render(_target, options) { options.callback(); return "widget"; },
@@ -93,6 +94,8 @@ test("solicitação pública exibe resposta genérica e trata indisponibilidade"
   page.elements.email.value = "pessoa@example.com";
   await page.elements["request-form"].submit({ preventDefault() {} });
   assert.equal(page.elements["request-form"].hidden, true);
+  assert.equal(page.elements["page-title"].textContent, "Solicitação de exclusão recebida");
+  assert.equal(page.elements["page-title"].focused, true);
   assert.equal(page.elements.message.textContent, "Se houver uma conta associada ao endereço de e-mail informado, você receberá as instruções para confirmar a exclusão. Lembre-se de que essa é uma ação definitiva e não poderá ser desfeita.");
   assert.equal(JSON.parse(page.calls[1].body).acao, "solicitar");
 

@@ -579,7 +579,7 @@ export async function renderItens(initialAquariumId = "") {
   const chooseGroup = () => {
     const container = modal("Escolha o grupo do item", `<p class="muted">Selecione o grupo que melhor descreve o item.</p>
       <div class="item-group-choices">${groups.map(group => `<button class="btn" type="button" data-item-group="${esc(group.id)}"><i class="fa-solid fa-fw ${esc(group.icone)}" aria-hidden="true"></i> <span>${esc(group.nome)}</span></button>`).join("")}
-      <button class="btn" type="button" data-manage-groups aria-label="Gerenciar grupos" title="Gerenciar grupos"><i class="fa-solid fa-pen" aria-hidden="true"></i></button></div>`);
+      <button class="btn" type="button" data-manage-groups><i class="fa-solid fa-pen" aria-hidden="true"></i> Editar grupos</button></div>`);
     container.querySelectorAll("[data-item-group]").forEach(button => {
       button.onclick = () => {
         const group = button.dataset.itemGroup;
@@ -625,12 +625,12 @@ export async function renderItens(initialAquariumId = "") {
     const dialog = modal(first.subcategoria_item, `<p class="muted">${esc(groupLabel(first.grupo_item))}</p>
       <p><strong>Total: ${esc(itemBalances(records))}</strong></p>
       <div class="row-actions"><button class="btn primary inventory-icon-button" type="button" data-add-purchase aria-label="Adicionar compra" title="Adicionar compra"><img src="./icons/add-purchase.svg" alt=""></button></div>
-      <h3>Compras</h3><div class="tablewrap"><table><thead><tr><th>Data</th><th>Marca / modelo</th><th>Quantidade</th><th>Valor unitário</th><th>Total</th><th>Validade</th><th>Ações</th></tr></thead><tbody>
-      ${purchaseRows.map(row => `<tr><td>${dateBR(row.data_compra)}</td><td>${esc([row.marca, row.modelo].filter(Boolean).join(" · ") || "—")}</td>
-        <td>${esc(row.quantidade_compra)} ${esc(row.unidade_medida || "un")}</td><td>${brl(row.custo_unitario)}</td><td>${brl(row.custo_aquisicao)}</td>
-        <td>${dateBR(row.data_validade)}</td>
-        <td><div class="row-actions"><button class="btn inventory-icon-button" type="button" data-edit="${esc(row.id)}" aria-label="Editar compra" title="Editar compra"><img src="./icons/edit.svg" alt=""></button>
-        <button class="btn danger inventory-icon-button" type="button" data-delete="${esc(row.id)}" aria-label="Excluir compra" title="Excluir compra"><img src="./icons/delete.svg" alt=""></button></div></td></tr>`).join("")}
+      <h3>Compras</h3><div class="tablewrap purchase-history"><table><thead><tr><th>Data</th><th>Marca / modelo</th><th>Quantidade</th><th>Valor unitário</th><th>Total</th><th>Validade</th><th>Ações</th></tr></thead><tbody>
+      ${purchaseRows.map(row => `<tr><td data-label="Data">${dateBR(row.data_compra)}</td><td data-label="Marca / modelo">${esc([row.marca, row.modelo].filter(Boolean).join(" · ") || "—")}</td>
+        <td data-label="Quantidade">${esc(row.quantidade_compra)} ${esc(row.unidade_medida || "un")}</td><td data-label="Valor unitário">${brl(row.custo_unitario)}</td><td data-label="Total">${brl(row.custo_aquisicao)}</td>
+        <td data-label="Validade">${dateBR(row.data_validade)}</td>
+        <td data-label="Ações"><div class="row-actions"><button class="btn inventory-icon-button" type="button" data-edit="${esc(row.id)}" aria-label="Editar compra" title="Editar compra"><span class="aquarium-icon aquarium-icon-edit" aria-hidden="true"></span></button>
+        <button class="btn danger inventory-icon-button" type="button" data-delete="${esc(row.id)}" aria-label="Excluir compra" title="Excluir compra"><span class="aquarium-icon aquarium-icon-delete" aria-hidden="true"></span></button></div></td></tr>`).join("")}
       </tbody></table></div>`);
     dialog.querySelector("[data-add-purchase]").onclick = () => {
       dialog.remove();
