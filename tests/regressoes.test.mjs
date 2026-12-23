@@ -616,7 +616,8 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
     const swSource = await readFile(new URL("../sw.js", import.meta.url), "utf8");
     const cacheVersion = swSource.match(/const CACHE = "controle-aquario-(v\d+)";/);
     assert.ok(cacheVersion);
-    assert.match(root.innerHTML, new RegExp(`Zona de perigo[\\s\\S]*Versão do app<\\/h2><p>${cacheVersion[1]}<\\/p>`));
+    assert.match(root.innerHTML, /Exclusão da conta[\s\S]*id="delete-account"/);
+    assert.ok(root.innerHTML.includes(`<footer>Versão do app · ${cacheVersion[1]}</footer>`));
     assert.doesNotMatch(root.innerHTML, /<span>Conta<\/span>|value="ativo"/);
     const button = root.querySelector("#password-action");
     assert.equal(button.textContent, initialPassword ? "Trocar senha" : "Cadastrar senha");
