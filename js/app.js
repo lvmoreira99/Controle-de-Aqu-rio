@@ -123,7 +123,7 @@ export async function refresh() {
     return;
   }
   if (!profile.cadastro_completo) {
-    renderAuth(true, profile);
+    renderAuth(true, profile, user.app_metadata?.provider === "google" ? "google" : "profile");
     return;
   }
   await renderShell(location.hash.slice(1) || "aquarios");

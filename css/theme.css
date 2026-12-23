@@ -130,11 +130,16 @@
   .dimension-grid input::-webkit-inner-spin-button { appearance:none }
   .dimension-grid .field::after { content:"cm";position:absolute;right:7px;bottom:0;line-height:46px;color:var(--muted);font-size:.78rem;pointer-events:none }
   .dimension-grid abbr { display:none;text-decoration:none }
+  @media(max-width:360px) {
+    .modal:has(.dimension-grid) { padding-inline:12px;min-width:0 }
+    .dimension-grid .field input { padding-inline:4px 24px }
+    .dimension-grid .field::after { right:5px;font-size:.72rem }
+  }
   @container (max-width:23rem) {
     .dimension-grid label span { display:none }
     .dimension-grid abbr { display:inline }
   }
-  @media(max-width:700px) {
+  @media(max-width:1024px) {
     .toolbar.chart-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px }
     .chart-filters .inline-field { min-width:0;margin:0;grid-template-columns:minmax(0,1fr);font-size:.88rem }
     .chart-filters .inline-field:first-child { grid-column:1/-1 }
@@ -173,7 +178,7 @@
 
   /* Acesso e exclusão */
   .deletion-layout { width:min(100%,990px);display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);gap:clamp(26px,5vw,72px);align-items:center }
-  .deletion-layout .auth-card { width:100%;min-width:0 }
+  .deletion-layout .auth-card { width:100%;min-width:0;align-self:start }
   .deletion-layout .auth-form[hidden] { display:none }
   .deletion-guide h2 { font:700 1.35rem Manrope,sans-serif;letter-spacing:-.025em;margin:0 }
   .deletion-guide ol { list-style:none;counter-reset:step;padding:0;margin:22px 0 }

@@ -38,10 +38,10 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
           <span>Controle de <strong>Aquário</strong></span>
         </div>
         <div class="auth-intro">
-          ${onboarding ? '<span class="step-label">Acesso confirmado · Etapa 2 de 2</span>' : ""}
+          ${onboarding ? '<span class="step-label">Etapa 2 de 2</span>' : ""}
           <h1>${onboarding ? "Finalize seu perfil" : (isRecovery ? "Defina sua nova senha" : (isSignup ? "Crie sua conta" : "Bem-vindo de volta"))}</h1>
           <p>${onboarding
-            ? "Confira seu nome e informe seu telefone com DDD. Ao salvar, você já poderá cadastrar seu primeiro aquário."
+            ? (screen === "google" ? "Você já entrou com o Google. Confira seu nome e informe seu telefone com DDD para concluir o cadastro." : "Confira seu nome e informe seu telefone com DDD para concluir o cadastro.")
             : (isRecovery ? "Escolha uma nova senha para sua conta." : (isSignup ? "Cadastre-se para organizar e acompanhar seus aquários." : "Entre para continuar acompanhando seus aquários."))}</p>
         </div>
 
@@ -82,7 +82,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
           <button class="btn auth-google" id="google" type="button"><i class="fa-brands fa-google"></i> Continuar com Google</button>
           <p class="auth-switch">Ainda não tem uma conta? <button type="button" class="auth-link" id="show-signup">Criar conta</button></p>
         `}
-        ${onboarding ? `<p class="auth-footnote">Seu cadastro ficará completo após salvar estas informações.</p>` : ""}
+        ${onboarding ? `<p class="auth-footnote">Em seguida, você poderá cadastrar seu primeiro aquário.</p>` : ""}
       </section>
       <p class="auth-caption">Seu aquário organizado, cuidado a cuidado.</p>
     </main>`;
@@ -164,7 +164,7 @@ export function renderAuth(onboarding = false, profile = {}, screen = "login") {
     } catch (error) {
       toast(error.message || "Não foi possível concluir. Tente novamente.");
       button.disabled = false;
-      button.textContent = onboarding ? "Salvar e continuar" : (isRecovery ? "Salvar nova senha" : (isSignup ? "Finalizar criação de conta" : "Entrar"));
+      button.textContent = onboarding ? "Salvar e acessar meus aquários" : (isRecovery ? "Salvar nova senha" : (isSignup ? "Finalizar criação de conta" : "Entrar"));
     }
   };
 
