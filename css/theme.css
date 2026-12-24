@@ -73,7 +73,8 @@
   [data-theme="light"] :is(.btn.danger,.out-of-range,.badge-danger,.routine-badge-danger,.catalog-row-delete:hover,.icon-btn.danger:hover) { background:#fff0f1;color:#a41e32;border-color:#f6c7ce }
   [data-theme="light"] :is(.dangerzone h2,.low-stock,.icon-btn.danger,.image-camera-error) { color:var(--red) }
   [data-theme="light"] :is(.notice,.notification-alert,.notification-item.unread .notification-icon,.routine-badge-warning,.status-em_ciclagem) { background:#fff6df;color:#87500a;border-color:#f0dbac }
-  [data-theme="light"] :is(.toast,.badge-success,.status-ativo,.routine-badge-success,.notification-new,.notification-read) { background:#e5f7ed;color:#126541;border-color:#bce8d1 }
+  [data-theme="light"] :is(.toast,.badge-success,.status-ativo,.routine-badge-success,.notification-new) { background:#e5f7ed;color:#126541;border-color:#bce8d1 }
+  [data-theme="light"] .notification-read { background:#ddf4fb;color:#08647f }
   [data-theme="light"] .fauna-card--historical { background:var(--panel2); border-color:var(--line); color:var(--ink) }
   [data-theme="light"] .fauna-card--historical .fauna-card-count { color:var(--muted) }
   [data-theme="light"] :is(.status-desativado,.fauna-card-status) { background:#e9edf1;color:#445363 }

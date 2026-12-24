@@ -69,13 +69,14 @@ function notificationCard(notification) {
     item_validade_hoje: "fa-box",
     ciclagem_concluida: "fa-fish"
   }[notification.tipo] || "fa-bell";
-  const text = `<strong>${esc(notification.titulo)}</strong><p>${esc(notification.mensagem)}</p>
-    <small>${dateBR(notification.created_at)}</small>`;
+  const text = `<span class="notification-icon" aria-hidden="true"><i class="fa-solid ${icon}"></i></span>
+    <strong>${esc(notification.titulo)}</strong>
+    <small>${dateBR(notification.created_at)}</small>
+    <p>${esc(notification.mensagem)}</p>`;
   const content = destination
     ? `<a class="notification-content" href="${destination.href}"${destination.date ? ` data-routine-date="${esc(destination.date)}"` : ""}>${text}</a>`
     : `<div class="notification-content">${text}</div>`;
   return `<article class="notification-item ${notification.read_at ? "read" : "unread"}">
-    <span class="notification-icon" aria-hidden="true"><i class="fa-solid ${icon}"></i></span>
     ${content}
     <div class="notification-actions">
       ${notification.read_at ? `<span class="notification-read">✓ Lida</span>` :

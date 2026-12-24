@@ -126,9 +126,9 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .table-total th{color:#d8f8fb;background:#112c3b}
 .notification-bell{position:relative;min-width:42px}
 .notification-count{position:absolute;top:-7px;right:-7px;min-width:19px;padding:2px 5px;border-radius:99px;background:#fb7185;color:#fff;font-size:.7rem;line-height:1.2}
-.notification-item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:13px;border:1px solid var(--line);border-radius:12px;background:#0d1d2a;color:inherit;text-decoration:none}
-.notification-item p{margin:5px 0;color:#bdcbd5}
-.notification-item small{color:var(--muted)}
+.notification-item{container-type:inline-size;min-width:0;padding:16px 16px 10px;border:1px solid var(--line);border-radius:12px;background:#0d1d2a;color:inherit;text-decoration:none}
+.notification-item p{grid-column:1/-1;margin:0;color:#bdcbd5}
+.notification-item small{color:var(--muted);white-space:nowrap;justify-self:end}
 .notification-item.unread{border-color:#29778a}
 .notification-alert{border-color:#6a4c26;background:#2c251b}
 .notification-list{display:grid;gap:9px;margin-top:15px}
@@ -144,11 +144,23 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .notification-history-title{margin:8px 0 0;font:700 1rem Manrope}
 .notification-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #38536a;border-radius:50%;background:#21384a;color:#89acbe}
 .notification-item.unread .notification-icon{border-color:#bb8449;color:#ffc285;background:#493420}
-.notification-content{flex:1;min-width:0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.notification-content{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-width:0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
 a.notification-content:hover strong{text-decoration:underline}
-.notification-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.notification-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:13px;padding-top:9px}
+.notification-actions .icon-btn{width:40px;height:40px}
+.notification-read{background:#173e4b;color:#77def7}
 .notification-mark{padding:7px 10px;font-size:.8rem;white-space:nowrap}
-@media(max-width:700px){.notification-center .notification-item{flex-direction:row;align-items:center;gap:8px}.notification-center .notification-icon{width:32px;height:32px;font-size:.8rem}.notification-center .notification-actions{gap:4px}.notification-center .notification-mark{white-space:normal;max-width:90px;padding:7px;font-size:.7rem}.notification-center .notification-read{font-size:.7rem;padding:4px 6px}}
+@container (max-width:340px){
+  .notification-content{grid-template-columns:1fr auto;gap:6px 10px}
+  .notification-content .notification-icon{width:34px;height:34px;font-size:.9rem}
+  .notification-content strong{grid-column:1/-1;grid-row:2}
+  .notification-content small{grid-column:2;grid-row:1}
+}
+@media(max-width:480px){
+  .modal:has(.notification-center){min-width:0;padding:16px}
+  .notification-item{padding:12px 12px 8px}
+  .notification-mark{white-space:normal}
+}
 .tariff-form{display:flex;align-items:end;gap:12px;max-width:520px}
 .tariff-form .field{flex:1}
 .modal{width:min(760px,100%)}
@@ -219,7 +231,7 @@ body:has(> .aquarium-details-modal){overflow:hidden}
 .spinner{display:inline-block;width:14px;height:14px;border:2px solid #ffffff88;border-top-color:white;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:1050px){.aquarium-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.aquarium-grid[data-columns="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.aquarium-toolbar{align-items:stretch;flex-direction:column}.layout-picker{justify-content:space-between}.aquarium-grid,.aquarium-grid[data-columns="1"],.aquarium-grid[data-columns="2"],.aquarium-grid[data-columns="3"]{grid-template-columns:1fr}.dimension-grid{gap:7px}.dimension-grid .field input{padding:10px 7px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.section-head{align-items:flex-start;flex-direction:column}.inline-field{max-width:none;min-width:100%}.chart-card{height:310px;padding:12px}.record-form .form-actions,.form-actions{justify-content:flex-end}.record-form .form-actions .btn{min-width:100px}.detail-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.photo-grid{grid-template-columns:1fr}.tariff-form{align-items:stretch;flex-direction:column}.notification-item{align-items:flex-start;flex-direction:column}.bottom .navbtn{line-height:1.2}.bottom .navbtn.active{color:#9ff4f6}}
+@media(max-width:700px){.aquarium-toolbar{align-items:stretch;flex-direction:column}.layout-picker{justify-content:space-between}.aquarium-grid,.aquarium-grid[data-columns="1"],.aquarium-grid[data-columns="2"],.aquarium-grid[data-columns="3"]{grid-template-columns:1fr}.dimension-grid{gap:7px}.dimension-grid .field input{padding:10px 7px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.section-head{align-items:flex-start;flex-direction:column}.inline-field{max-width:none;min-width:100%}.chart-card{height:310px;padding:12px}.record-form .form-actions,.form-actions{justify-content:flex-end}.record-form .form-actions .btn{min-width:100px}.detail-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.photo-grid{grid-template-columns:1fr}.tariff-form{align-items:stretch;flex-direction:column}.bottom .navbtn{line-height:1.2}.bottom .navbtn.active{color:#9ff4f6}}
 @media(max-width:390px){.bottom{grid-template-columns:repeat(6,minmax(0,1fr));padding-left:2px;padding-right:2px}.bottom .navbtn{font-size:.54rem;padding-left:1px;padding-right:1px}.bottom .navbtn i{font-size:.95rem}.aquarium-metrics{grid-template-columns:1fr}.kpi-grid{grid-template-columns:1fr}}
 .stock-actions{margin:14px 0}
 @media(max-width:390px){.topright{gap:6px}.top .btn{padding:9px}}
