@@ -3,7 +3,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v93";
+const APP_VERSION = "v94";
 
 const contactTypes = new Map([
   ["problema", "Relatar um problema"],
@@ -72,6 +72,30 @@ function openContact() {
       button.textContent = "Enviar mensagem";
     }
   };
+}
+
+let exportBusy = false;
+let verificationScript;
+function loadVerification() {
+  if (window.turnstile) return Promise.resolve();
+  return verificationScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const timer = setTimeout(fail, 15000);
+    function fail() {
+      clearTimeout(timer);
+      script.remove();
+      verificationScript = null;
+      reject(new Error("Turnstile indisponível"));
+    }
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.onerror = fail;
+    script.onload = () => {
+      clearTimeout(timer);
+      if (window.turnstile) resolve();
+      else fail();
+    };
+    document.head.append(script);
+  });
 }
 
 const tables = [
@@ -269,16 +293,6 @@ export async function renderConfiguracoes() {
     });
   };
 
-  const getAll = async () => {
-    const data = {};
-    for (const table of tables) {
-      const { data: rows, error } = await supabase.from(table).select("*");
-      if (error) throw error;
-      data[table] = rows || [];
-    }
-    return data;
-  };
-
   const download = (filename, contents, type) => {
     const url = URL.createObjectURL(new Blob([contents], { type }));
     const anchor = document.createElement("a");
@@ -290,33 +304,110 @@ export async function renderConfiguracoes() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  root.querySelector("#backup-json").onclick = () => run(async () => {
-    const data = await getAll();
-    download(`controle-de-aquario-backup-${localDate()}.json`, JSON.stringify(data, null, 2), "application/json");
-    toast("Backup JSON exportado.");
-  });
-  root.querySelector("#backup-csv").onclick = () => run(async () => {
-    const data = await getAll();
-    const quote = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const exportModal = modal("Exportar planilhas CSV", `<p class="muted">Cada tabela será baixada em um arquivo separado, com separador “;” e BOM UTF-8 para Excel.</p>
-      <div class="csv-export-list">${Object.entries(data).map(([table, rows]) =>
-        `<button class="btn" data-csv-table="${esc(table)}" ${rows.length ? "" : "disabled"}>
-          ${esc(table)} · ${rows.length ? `${rows.length} registros` : "sem registros"}</button>`).join("")}</div>`);
-    exportModal.querySelectorAll("[data-csv-table]").forEach(button => {
-      button.onclick = () => {
-        const table = button.dataset.csvTable;
-        const rows = data[table];
-        if (!rows.length) return;
-        const columns = Object.keys(rows[0]);
-        const csv = `\ufeff${[columns.map(quote).join(";"), ...rows.map(row => columns.map(key => {
-          const value = row[key];
-          return quote(value && typeof value === "object" ? JSON.stringify(value) : value);
-        }).join(";"))].join("\r\n")}`;
-        download(`controle-de-aquario-${table}-${localDate()}.csv`, csv, "text/csv;charset=utf-8");
-        toast(`CSV de ${table} exportado.`);
-      };
+  const owner = state.user.id;
+  const jsonButton = root.querySelector("#backup-json");
+  const csvButton = root.querySelector("#backup-csv");
+
+  function requestExport(table = null) {
+    if (exportBusy || (table !== null && !tables.includes(table))) return;
+    const dialog = modal(table ? "Exportar " + table : "Exportar backup JSON", `
+      <p class="muted" role="status">Iniciando verificação de segurança…</p>
+      <div data-verification></div>
+      <button class="btn primary" data-download disabled>Baixar ${table ? "CSV" : "JSON"}</button>`);
+    const status = dialog.querySelector("[role=status]");
+    const submit = dialog.querySelector("[data-download]");
+    let widget;
+    let token;
+    let running = false;
+    const observer = new MutationObserver(() => {
+      if (dialog.isConnected) return;
+      observer.disconnect();
+      if (widget != null) window.turnstile.remove(widget);
     });
-  });
+    observer.observe(document.body, { childList: true });
+    function unavailable() {
+      token = null;
+      submit.disabled = true;
+      if (!running) status.textContent = "Verificação indisponível ou expirada. Feche e tente novamente.";
+    }
+    loadVerification().then(() => {
+      if (!dialog.isConnected) return;
+      status.textContent = "Conclua a verificação de segurança.";
+      widget = window.turnstile.render(dialog.querySelector("[data-verification]"), {
+        sitekey: "0x4AAAAAAG5v2Jmr2I5JANTS", action: "exportar_dados", size: "flexible",
+        callback(value) {
+          if (running || !dialog.isConnected) return;
+          token = value;
+          submit.disabled = !value;
+          status.textContent = "Verificação concluída.";
+        },
+        "error-callback": unavailable, "expired-callback": unavailable, "timeout-callback": unavailable
+      });
+    }).catch(unavailable);
+
+    submit.onclick = async () => {
+      if (!token || running || exportBusy || state.user?.id !== owner) return;
+      running = exportBusy = submit.disabled = jsonButton.disabled = csvButton.disabled = true;
+      status.textContent = "Preparando e conferindo os registros…";
+      try {
+        const { data: result, error } = await supabase.functions.invoke("exportar-dados", {
+          body: { table, token }
+        });
+        if (error) {
+          status.textContent = ({
+            429: "Aguarde até um minuto antes de exportar novamente.",
+            401: "Entre novamente na sua conta.",
+            403: "A verificação de segurança falhou."
+          })[error.context?.status] || "Não foi possível gerar o arquivo.";
+          return;
+        }
+        if (!dialog.isConnected || state.user?.id !== owner) return;
+        if (result?.owner !== owner || (table ? [table] : tables).some(name =>
+          !Array.isArray(result.data?.[name]) || result.data[name].length !== result.counts?.[name])) {
+          throw new Error("Exportação incompleta");
+        }
+        if (table) {
+          const rows = result.data[table];
+          if (!rows.length) {
+            status.textContent = "Essa tabela não possui registros.";
+            return;
+          }
+          saveCsv(table, rows);
+        } else {
+          download(`controle-de-aquario-backup-${localDate()}.json`, JSON.stringify(result.data, null, 2), "application/json");
+          toast("Backup JSON exportado.");
+        }
+        dialog.remove();
+      } catch {
+        status.textContent = "Falha ao conferir a exportação. Nenhum arquivo foi baixado.";
+      } finally {
+        token = null;
+        exportBusy = jsonButton.disabled = csvButton.disabled = false;
+        if (dialog.isConnected) submit.textContent = "Feche para tentar novamente";
+      }
+    };
+  }
+
+  jsonButton.onclick = () => requestExport();
+  csvButton.onclick = () => {
+    const list = modal("Exportar planilhas CSV", `<p class="muted">Selecione uma tabela para baixar em CSV para Excel.</p>
+      <div class="csv-export-list">${tables.map(table =>
+        `<button class="btn" data-csv-table="${table}">${table}</button>`).join("")}</div>`);
+    list.querySelectorAll("[data-csv-table]").forEach(button => {
+      button.onclick = () => requestExport(button.dataset.csvTable);
+    });
+  };
+
+  function saveCsv(table, rows) {
+    const quote = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const columns = Object.keys(rows[0]);
+    const csv = `\ufeff${[columns.map(quote).join(";"), ...rows.map(row => columns.map(key => {
+      const value = row[key];
+      return quote(value && typeof value === "object" ? JSON.stringify(value) : value);
+    }).join(";"))].join("\r\n")}`;
+    download(`controle-de-aquario-${table}-${localDate()}.csv`, csv, "text/csv;charset=utf-8");
+    toast(`CSV de ${table} exportado.`);
+  }
 
   root.querySelector("#technical-sheet").onclick = () => run(async () => {
     const reportWindow = window.open("", "_blank");

@@ -705,6 +705,15 @@ test("backup e ficha técnica incluem alocações e itens sem vínculo", async (
       then(resolve, reject) { return Promise.resolve({ data: fixtures[table] || [], error: null }).then(resolve, reject); }
     };
   }, async rpc() { return { data: false, error: null }; } };
+  const choice = { dataset: { csvTable: "aquarios" } };
+  const submit = { disabled: true };
+  const status = {};
+  const calls = [];
+  let verification;
+  supabase.functions = { async invoke(name, { body }) {
+    calls.push([name, body.table, body.token]);
+    return { data: { owner: "u", data: { aquarios: [] }, counts: { aquarios: 0 } } };
+  } };
   let csvHtml = "";
   let report = "";
   const reportWindow = { document: { write(value) { report = value; }, close() {} }, close() {} };
@@ -712,17 +721,38 @@ test("backup e ficha técnica incluem alocações e itens sem vínculo", async (
     "../supabaseClient.js": { supabase, createPasswordVerificationClient() {} },
     "../app.js": {
       state: { user: { id: "u" } }, run: action => action(), toast() {},
-      modal(_title, html) { csvHtml = html; return { querySelectorAll: () => [] }; }
+      modal(_title, html) {
+        csvHtml = html;
+        return { isConnected: true, querySelectorAll: () => [choice],
+          querySelector: selector => selector === "[data-download]" ? submit : status };
+      }
     },
     "./shared.js": {
       aquariumOptions: async () => [{ id: "a", nome: "A" }, { id: "b", nome: "B" }],
       brl: value => String(value ?? 0), dateBR: value => value || "—", esc: value => String(value ?? ""),
       fetchWaterParameters: async () => [], localDate: () => "2026-11-26"
     }
-  }, { document: { querySelector: () => root }, window: { open: () => reportWindow } });
+  }, { document: { querySelector: () => root }, window: {
+    open: () => reportWindow, turnstile: { render(_, config) { verification = config; } }
+  }, MutationObserver: class { observe() {} } });
   await module.renderConfiguracoes();
+  const beforeCsv = queried.length;
   await elements.get("#backup-csv").onclick();
+  assert.equal(queried.length, beforeCsv);
   assert.match(csvHtml, /itens_energia_aquarios/);
+  choice.onclick();
+  await Promise.resolve();
+  verification["error-callback"]();
+  await submit.onclick();
+  assert.equal(submit.disabled, true);
+  assert.equal(calls.length, 0);
+  verification.callback("valid");
+  assert.equal(submit.disabled, false);
+  await Promise.all([submit.onclick(), submit.onclick()]);
+  assert.deepEqual(calls, [["exportar-dados", "aquarios", "valid"]]);
+  assert.match(status.textContent, /possui registros/);
+  assert.equal(elements.get("#backup-json").disabled, false);
+
   assert.equal(queried.some(table => /itens_(unidades|estoque|historico|movimentacoes)/.test(table)), false);
   await elements.get("#technical-sheet").onclick();
   const a = report.split("<h2>A</h2>")[1].split("<h2>B</h2>")[0];
@@ -2621,4 +2651,21 @@ test("contato bloqueia opções inválidas, preserva texto em falha e impede env
   await send();
   assert.deepEqual(Object.keys(sent[1]), ["tipo", "mensagem"]);
   assert.equal(removed, true);
+});
+
+test("Exportação pagina, preserva chaves compostas e rejeita páginas inconsistentes", async () => {
+  const { tables, collectPages } = await loadModule("../supabase/functions/exportar-dados/worker.js", {});
+  assert.equal(tables.size, 18);
+  const keys = tables.get("itens_energia_aquarios");
+  for (const total of [0, 1, 500, 1000, 1001, 3650]) {
+    const result = await collectPages(keys, total, async (offset, limit) => {
+      assert.ok(limit <= 500);
+      return Array.from({ length: Math.min(limit, 300) }, (_, i) => ({item_id: "a", posicao: offset + i}));
+    });
+    assert.equal(result.length, total);
+    if (total) assert.equal(result.at(-1).posicao, total - 1);
+  }
+  await assert.rejects(collectPages(keys, 2, async () => []), /Contagem/);
+  await assert.rejects(collectPages(keys, 2, async () => [{item_id: "a", posicao: 1}]), /duplicado/);
+  await assert.rejects(collectPages(keys, 1, async () => [{}, {}]), /Contagem/);
 });
