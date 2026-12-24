@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
@@ -2520,6 +2520,7 @@ test("Google Android recebe o código somente na rota do aplicativo e uma única
     async exchangeCodeForSession(code) { codes.push(code); return {}; }
   };
   await loadModule("../scripts/native.js", {
+    "../js/modules/mobilePush.js": {},
     "@capacitor/app": { App: {
       async addListener(event, fn) { assert.equal(event, "appUrlOpen"); receive = fn; },
       async getLaunchUrl() { return { url: callback + "?code=initial" }; }
