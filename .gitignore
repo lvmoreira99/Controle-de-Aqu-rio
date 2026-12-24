@@ -5,3 +5,6 @@ www/
 controle-aquario-debug.apk
 *.apk
 /Play Store/
+
+/android/app/google-services.json
+*firebase-adminsdk*.json
