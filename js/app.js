@@ -226,6 +226,7 @@ supabase.auth.onAuthStateChange((event, session) => {
   if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
     sessionStorage.setItem(RECOVERY_SESSION_KEY, session.user.id);
   } else if (event === "SIGNED_OUT") {
+    window.mobilePush?.signedOut();
     sessionStorage.removeItem(RECOVERY_SESSION_KEY);
   }
   window.setTimeout(() => refresh().catch(error => {

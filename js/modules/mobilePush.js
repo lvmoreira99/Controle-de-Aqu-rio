@@ -75,6 +75,8 @@ async function enable() {
   save();
   const before=await Push.checkPermissions();
   if (before.receive==="denied" || (before.receive==="granted" && !(await gate.status()).allowed)) {
+    prefs.stop=Boolean(prefs.last);
+    save();
     await gate.settings();
   } else {
     if (before.receive!=="granted") await Push.requestPermissions();
@@ -86,7 +88,7 @@ async function enable() {
   }
 }
 function offer(reason) {
-  if (!ready || active || prefs.stop || prefs[reason]) return;
+  if (!ready || active || prefs.stop || prefs.last || prefs[reason]) return;
   if (reason!=="existing" && reason!=="last" && reason!=="aquarios" && !prefs.aquarios && !prefs.existing) return;
   prefs[reason]=true;
   prefs.lastAt=Date.now();
@@ -152,6 +154,11 @@ window.mobilePush={
   login:id=>{if(uid!==id) enqueue(async()=>{ if(uid!==id && state.user?.id===id) await start(id); });},
   created:key=>enqueue(()=>{if(uid && uid===state.user?.id) offer(key);}),
   settings:()=>enqueue(async()=>{await resume(); if(uid) settings();}),
+  signedOut:()=>enqueue(async()=>{
+    uid=null;
+    pending=null;
+    await bind(false);
+  }),
   logout:()=>enqueue(async()=>{
     try { await disable(); } catch { await gate.bind({uid:""}); }
     uid=null;
