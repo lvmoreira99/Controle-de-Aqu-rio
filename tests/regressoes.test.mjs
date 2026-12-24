@@ -1189,6 +1189,12 @@ test("visualizar, editar e excluir tarefa preservam tipo e exigem confirmação"
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(deletedId, "r");
   assert.equal(secondView.container.removed, true);
+  assert.match(root.innerHTML, /<details class="routine-menu"[\s\S]*data-quick-add="tpa"[\s\S]*data-quick-add="task"/);
+  const menu = root.querySelector("#routine-menu");
+  menu.open = true;
+  await listeners.click({ target: { closest: () => ({ dataset: { quickAdd: "task" } }) } });
+  assert.equal(menu.open, false);
+  assert.equal(modals.at(-1).title, "Criar Tarefa");
 });
 
 test("alertas recorrentes excluem ocorrências concluídas e respeitam o limite final", async () => {
@@ -2021,6 +2027,7 @@ test("interruptores de formulário começam desligados e salvam booleanos", asyn
 test("item filtra aquários e salva a compra e seus vínculos de energia", async () => {
   const panels = [];
   const makeNode = tag => ({
+    focus(options) { this.focused = options.preventScroll; },
     tag, children: [], hidden: false,
     append(...children) { children.forEach(child => { child.parent = this; this.children.push(child); }); },
     prepend(child) { child.parent = this; this.children.unshift(child); },
@@ -2143,7 +2150,9 @@ test("item filtra aquários e salva a compra e seus vínculos de energia", async
     querySelector: () => saveButton,
     insertBefore(button, before) { this.children.splice(this.children.indexOf(before), 0, button); }
   };
+  const itemDialog = { scrollTop: 300 };
   const formNode = {
+    closest: selector => selector === ".modal" ? itemDialog : null,
     querySelector: selector => selector === ".formgrid" ? grid : actions,
     addEventListener(name, callback) { this[name] = callback; }
   };
@@ -2174,6 +2183,12 @@ test("item filtra aquários e salva a compra e seus vínculos de energia", async
   controls.quantidade_atual.valid = true;
   next.onclick();
   assert.equal(panels[1].querySelector("h3").textContent, "2. Consumo energético");
+  assert.equal(itemDialog.scrollTop, 0);
+  assert.equal(panels[1].querySelector("h3").focused, true);
+  itemDialog.scrollTop = 200;
+  actions.children.find(button => button.textContent === "Voltar").onclick();
+  assert.equal(itemDialog.scrollTop, 0);
+  next.onclick();
   const modalRoot = {
     querySelector: () => ({ files: [] }),
     querySelectorAll: () => [{ value: "b" }],
