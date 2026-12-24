@@ -3,7 +3,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v92";
+const APP_VERSION = "v93";
 
 const contactTypes = new Map([
   ["problema", "Relatar um problema"],
@@ -147,7 +147,7 @@ export async function renderConfiguracoes() {
           <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
           <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
         <section class="card section-card"><h3>Ajuda e sugestões</h3>
-          <p class="muted">Relate um problema, tire uma dúvida ou sugira uma melhoria.</p>
+          <p class="muted">Relate um problema, tire uma dúvida ou sugira uma melhoria. <a class="auth-link" href="/fale-conosco" target="_blank" rel="noopener">Como enviar uma mensagem</a></p>
           <button class="btn" type="button" id="contact-action"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Fale conosco</button></section>
         <section class="card section-card"><h3>Privacidade e termos</h3>
           <div class="toolbar">

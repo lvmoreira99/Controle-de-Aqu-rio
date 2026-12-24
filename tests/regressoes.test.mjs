@@ -240,7 +240,8 @@ test("documentos públicos têm conteúdo estático, links recíprocos e rota in
   const source = index.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
   const routes = new Map([
     ["politica-de-privacidade", "Política de Privacidade"],
-    ["termos-de-servico", "Termos de Serviço"]
+    ["termos-de-servico", "Termos de Serviço"],
+    ["fale-conosco", "Fale conosco"]
   ]);
   for (const [slug, title] of routes) {
     const html = await read("js/documentos/" + slug + ".html");

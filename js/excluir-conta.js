@@ -25,7 +25,8 @@ if (document.querySelector("#app")) {
       <p id="message" role="status" aria-live="polite"></p>
       <nav class="auth-footnote" aria-label="Documentos">
         <a class="auth-link" href="/politica-de-privacidade">Política de Privacidade</a> ·
-        <a class="auth-link" href="/termos-de-servico">Termos de Serviço</a>
+        <a class="auth-link" href="/termos-de-servico">Termos de Serviço</a> ·
+        <a class="auth-link" href="/fale-conosco">Fale conosco</a>
       </nav>
       <p class="auth-footnote"><a class="auth-link" href="/">Voltar ao Controle de Aquário</a></p>
     </section>
