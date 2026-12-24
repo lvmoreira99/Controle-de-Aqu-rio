@@ -345,6 +345,7 @@ export async function renderFauna(initialAquariumId = "") {
         }
         container.remove();
         toast(isEdit ? "Entrada atualizada." : "Entrada registrada.");
+        if (!isEdit) window.mobilePush?.created("fauna");
         await reload();
       }
     });

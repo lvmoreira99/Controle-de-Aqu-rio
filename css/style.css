@@ -393,3 +393,13 @@ body:has(> .aquarium-details-modal){overflow:hidden}
   .topright .btn:is(.notification-bell,.account-menu-toggle){display:grid;place-items:center;width:44px;height:44px;padding:0;background:transparent;border:0;box-shadow:none;font-size:18px}
   .topright .btn:is(.notification-bell,.account-menu-toggle):active,.account-menu[open] .account-menu-toggle{color:var(--cyan)}
 }
+
+.mobile-settings,.mobile-choices label{display:flex;align-items:center;justify-content:space-between;gap:16px;color:inherit}
+.mobile-settings{width:100%;font-weight:700;text-align:left;cursor:pointer}
+.mobile-choices h3{margin:22px 0 4px;color:var(--muted);font-size:.86rem}
+.mobile-choices label{min-height:50px;border-bottom:1px solid var(--line);cursor:pointer}
+.mobile-choices input[role=switch]{appearance:none;flex:0 0 42px;width:42px;height:24px;min-height:0;padding:3px;border:0;border-radius:20px;background:#778592}
+.mobile-choices input[role=switch]::before{display:block;content:"";background:white;width:18px;height:18px;border-radius:50%}
+.mobile-choices input[role=switch]:checked{background:#087c74}
+.mobile-choices input[role=switch]:checked::before{transform:translateX(18px)}
+.mobile-choices p{margin-top:20px;font-size:.88rem}

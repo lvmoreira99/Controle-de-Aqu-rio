@@ -152,6 +152,7 @@ export async function renderConfiguracoes() {
           <label class="field"><span>Telefone</span><input name="telefone" type="tel" required maxlength="18" value="${esc(profile.telefone || "")}"></label>
           <div class="field field-wide form-actions"><button class="btn primary" type="submit">Salvar perfil</button></div>
         </form></section>
+        ${window.mobilePush ? '<button type="button" class="card section-card mobile-settings" id="mobile-settings">Notificações <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>' : ""}
         <section class="card section-card"><h3>Aparência</h3>
           <label class="field"><span>Tema neste dispositivo</span>
             <select id="theme-mode"><option value="system">Seguir o sistema</option><option value="light">Claro</option><option value="dark">Escuro</option></select>
@@ -258,6 +259,7 @@ export async function renderConfiguracoes() {
     });
   };
 
+  if (window.mobilePush) root.querySelector("#mobile-settings").onclick = window.mobilePush.settings;
   root.querySelector("#profile-form").onsubmit = event => {
     event.preventDefault();
     return run(async () => {
@@ -495,6 +497,7 @@ export async function renderConfiguracoes() {
       return;
     }
     if (data?.status !== "concluida") throw new Error("Não foi possível confirmar o resultado da exclusão.");
+    await window.mobilePush?.logout();
     const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
     if (signOutError) throw signOutError;
     window.location.reload();

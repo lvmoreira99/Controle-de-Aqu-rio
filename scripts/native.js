@@ -1,3 +1,4 @@
+import "../js/modules/mobilePush.js";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { supabase } from "../js/supabaseClient.js";

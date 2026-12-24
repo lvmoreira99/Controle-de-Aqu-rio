@@ -50,6 +50,7 @@ function notificationDestination(notification) {
   if (notification.tipo === "rotina_prevista" && /^\d{4}-\d{2}-\d{2}$/.test(notification.metadata?.date || "")) {
     return { href: "#rotinas", date: notification.metadata.date };
   }
+  if (notification.tipo === "sem_medicao") return { href: "#parametros" };
   if (notification.tipo === "parametro_fora_faixa") return { href: "#parametros" };
   if (["estoque_baixo", "unidade_prazo", "item_validade_proxima", "item_validade_hoje"].includes(notification.tipo)) {
     return { href: "#itens" };

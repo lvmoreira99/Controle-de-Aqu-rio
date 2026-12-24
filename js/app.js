@@ -184,7 +184,8 @@ async function renderShell(tab) {
     };
   });
   document.querySelector("#signout").onclick = () => run(async () => {
-    const { error } = await supabase.auth.signOut();
+    await window.mobilePush?.logout();
+    const { error } = await supabase.auth.signOut(window.mobilePush ? { scope:"local" } : undefined);
     if (error) throw error;
     state.user = null;
     state.profile = null;
@@ -192,6 +193,7 @@ async function renderShell(tab) {
     renderAuth();
   }).catch(() => {});
   initializeNotificationBell();
+  window.mobilePush?.login(state.user.id);
   void run(() => renderers[tab](tab === "rotinas" ? routineDate : aquariumId)).catch(() => {});
 }
 

@@ -527,6 +527,7 @@ export async function renderRotinas(initialDate) {
           if (error) throw error;
           container.remove();
           toast(editing ? "Tarefa atualizada." : "Tarefa criada.");
+        if (!editing) window.mobilePush?.created("rotinas");
           await refresh();
         });
       } catch {

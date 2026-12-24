@@ -319,6 +319,7 @@ export async function renderAquarios() {
         if (uploadedPath && original.foto_capa_path) await deleteMedia(original.foto_capa_path);
         modalRoot.remove();
         toast("Aquário salvo.");
+        if (!original.id) window.mobilePush?.created("aquarios");
         await load();
       }
     });

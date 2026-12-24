@@ -578,6 +578,7 @@ export async function renderItens(initialAquariumId = "") {
         if (uploadedPath && record.storage_path) await deleteMedia(record.storage_path);
         modalRoot.remove();
         toast("Item salvo.");
+        if (!record.id) window.mobilePush?.created("itens");
         await reload();
       }
     });
