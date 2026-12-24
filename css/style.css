@@ -137,8 +137,9 @@ main.auth-page{min-height:100vh;width:100%;max-width:none;margin:0;padding:36px 
 .notification-new,.notification-read{border-radius:999px;padding:4px 10px;background:#12434a;color:#9be7df;font-size:.8rem;white-space:nowrap}
 .notification-mark-all{background:transparent;border:0;color:#67d8ed;font-weight:700}
 .notification-mark-all:disabled{opacity:.5;cursor:default}
-.notification-tabs{display:flex;padding:4px;border:1px solid #345065;border-radius:999px;background:#10212f}
-.notification-tabs button{flex:1;min-width:0;padding:9px 5px;border:0;border-radius:999px;background:transparent;color:var(--muted)}
+.notification-tabs{display:flex;container-type:inline-size;min-width:0;overflow-x:auto;padding:4px;border:1px solid #345065;border-radius:999px;background:#10212f}
+.notification-tabs button{flex:1 0 auto;white-space:nowrap;padding:9px 5px;border:0;border-radius:999px;background:transparent;color:var(--muted)}
+@container(max-width:290px){.notification-tabs button{font-size:clamp(.75rem,5.5cqi,.875rem);padding-inline:3px}}
 .notification-tabs button[aria-pressed="true"]{background:#29465a;color:#fff}
 .notification-center .notification-list{margin:0}
 .notification-history-title{margin:8px 0 0;font:700 1rem Manrope}
