@@ -454,12 +454,19 @@ export async function renderItens(initialAquariumId = "") {
         const activeSteps = () => catalogItemById(itemInput.value)?.usa_energia ? [0, 1] : [0];
         const showStep = index => {
           const visibleSteps = activeSteps();
+          const changed = currentStep !== index;
           currentStep = index;
           panels.forEach((panel, i) => { panel.hidden = i !== index; });
           panels[index].querySelector("h3").textContent = `${visibleSteps.indexOf(index) + 1}. ${steps[index].title}`;
           back.hidden = index === visibleSteps[0];
           next.hidden = index === visibleSteps[visibleSteps.length - 1];
           save.hidden = !next.hidden;
+          if (changed) {
+            const heading = panels[index].querySelector("h3");
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+            form.closest(".modal").scrollTop = 0;
+          }
         };
         const validateStep = index => {
           const invalid = [...panels[index].querySelectorAll("input, select, textarea")]

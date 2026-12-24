@@ -138,7 +138,13 @@ export async function renderRotinas(initialDate) {
       <div class="section-head"><div><h2 id="routine-day-title"></h2></div></div>
       <div id="routine-day-events"></div>
     </section>
-    <button class="btn primary routine-fab" type="button" id="routine-fab" aria-label="Criar rotina" title="Registrar TPA ou criar tarefa">+</button>`;
+    <details class="routine-menu" id="routine-menu">
+      <summary class="btn primary account-menu-toggle routine-fab" id="routine-fab" aria-label="Adicionar evento" title="Registrar TPA ou criar tarefa">+</summary>
+      <div class="account-dropdown">
+        <button class="account-menu-item" type="button" data-quick-add="tpa"><i class="fa-solid fa-droplet" aria-hidden="true"></i>Registrar TPA</button>
+        <button class="account-menu-item" type="button" data-quick-add="task"><i class="fa-solid fa-list-check" aria-hidden="true"></i>Criar tarefa</button>
+      </div>
+    </details>`;
 
   let aquariums = [];
   let routines = [];
@@ -535,21 +541,6 @@ export async function renderRotinas(initialDate) {
     setTaskType(taskType);
   };
 
-  const openQuickAdd = () => {
-    const container = modal("Adicionar evento", `<div class="routine-quick-add">
-      <button class="btn primary" type="button" data-quick-add="tpa">Registrar TPA</button>
-      <button class="btn" type="button" data-quick-add="task">Criar Tarefa</button>
-    </div>`);
-    container.classList.add("routine-modalback");
-    container.querySelectorAll("[data-quick-add]").forEach(button => {
-      button.addEventListener("click", () => {
-        container.remove();
-        if (button.dataset.quickAdd === "tpa") openTpaModal({ date: selectedDate });
-        else openTaskModal({ date: selectedDate });
-      });
-    });
-  };
-
   root.addEventListener("change", event => {
     if (event.target === aquariumFilter) {
       filterAquariumId = aquariumFilter.value;
@@ -561,8 +552,11 @@ export async function renderRotinas(initialDate) {
   root.addEventListener("click", async event => {
     const target = event.target.closest("button");
     if (!target) return;
-    if (target.id === "routine-fab") openQuickAdd();
-    else if (target.dataset.calendarDate) {
+    if (target.dataset.quickAdd) {
+      root.querySelector("#routine-menu").open = false;
+      if (target.dataset.quickAdd === "tpa") openTpaModal({ date: selectedDate });
+      else openTaskModal({ date: selectedDate });
+    } else if (target.dataset.calendarDate) {
       selectedDate = target.dataset.calendarDate;
       renderCalendar();
       renderDayEvents();

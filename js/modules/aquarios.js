@@ -268,7 +268,7 @@ export async function renderAquarios() {
       ...aquarium,
       categoria_agua: aquarium.categoria_agua === "doce" ? "doce" : "marinho"
     } : { data_montagem: localDate(), categoria_agua: "doce", tipo_filtragem: "Sump", status: "ativo" };
-    const container = await formModal({
+    await formModal({
       title: record.id ? "Editar aquário" : "Novo aquário",
       fields: formFields,
       record,
@@ -322,7 +322,6 @@ export async function renderAquarios() {
         await load();
       }
     });
-    container.querySelector('[type="submit"]')?.focus();
   };
 
   const openGallery = async aquarium => {

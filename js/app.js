@@ -72,7 +72,8 @@ export function modal(title, body) {
     if (event.key === "Escape" && !event.defaultPrevented && !wrapper.querySelector('[aria-expanded="true"],dialog[open]')) wrapper.remove();
   });
   document.body.append(wrapper);
-  wrapper.querySelector("[data-close]")?.focus?.();
+  wrapper.querySelector("[data-close]")?.focus?.({ preventScroll: true });
+  wrapper.querySelector(".modal").scrollTop = 0;
   return wrapper;
 }
 
@@ -194,15 +195,21 @@ async function renderShell(tab) {
   void run(() => renderers[tab](tab === "rotinas" ? routineDate : aquariumId)).catch(() => {});
 }
 
+const dropdowns = ["#account-menu", "#routine-menu"];
 window.addEventListener("click", event => {
-  const menu = document.querySelector("#account-menu");
-  if (menu?.open && !menu.contains(event.target)) menu.open = false;
+  for (const selector of dropdowns) {
+    const menu = document.querySelector(selector);
+    if (menu?.open && !menu.contains(event.target)) menu.open = false;
+  }
 });
 window.addEventListener("keydown", event => {
-  const menu = document.querySelector("#account-menu");
-  if (event.key === "Escape" && menu?.open) {
-    menu.open = false;
-    menu.querySelector("summary").focus();
+  if (event.key !== "Escape") return;
+  for (const selector of dropdowns) {
+    const menu = document.querySelector(selector);
+    if (menu?.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus({ preventScroll: true });
+    }
   }
 });
 window.addEventListener("hashchange", () => {
