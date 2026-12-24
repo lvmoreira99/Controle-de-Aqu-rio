@@ -403,3 +403,9 @@ body:has(> .aquarium-details-modal){overflow:hidden}
 .mobile-choices input[role=switch]:checked{background:#087c74}
 .mobile-choices input[role=switch]:checked::before{transform:translateX(18px)}
 .mobile-choices p{margin-top:20px;font-size:.88rem}
+
+.modal.mobile-reminder{width:min(100%,410px);padding:22px;border-radius:20px}
+.mobile-reminder .modalhead h2{display:flex;align-items:center;gap:12px;margin:0;font-size:1rem}
+.mobile-reminder h2 i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#00aacc1a;color:var(--cyan);font-size:18px}
+.mobile-reminder p{line-height:1.55;margin:16px 0 22px}
+.mobile-reminder .btn[data-allow]{display:flex;justify-content:center;align-items:center;margin:auto;width:100%;min-height:48px;border-radius:24px;font-weight:700}

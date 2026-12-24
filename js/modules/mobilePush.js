@@ -87,17 +87,21 @@ async function enable() {
     await refresh();
   }
 }
-function offer(reason) {
+async function offer(reason) {
   if (!ready || active || prefs.stop || prefs.last || prefs[reason]) return;
   if (reason!=="existing" && reason!=="last" && reason!=="aquarios" && !prefs.aquarios && !prefs.existing) return;
+  const first = !prefs.lastAt;
+  const {receive} = await Push.checkPermissions();
   prefs[reason]=true;
   prefs.lastAt=Date.now();
   if (reason==="last") prefs.stop=true;
   save();
+  if (first && receive==="prompt") return enable();
   const dialog=modal("Lembretes no celular",`
-    <p>Receba avisos de manutenção, trocas de água e vencimento de produtos. Você escolhe o que receber em Minha Conta.</p>
-    <div class="form-actions"><button class="btn" data-close>Agora não</button>
-    <button class="btn primary" data-allow>Ativar notificações</button></div>`);
+    <p>Receba avisos de manutenção, trocas de água e vencimento de produtos. Você escolhe o que receber em <strong>Minha Conta</strong>.</p>
+    <button type="button" class="btn primary" data-allow>Ativar notificações</button>`);
+  dialog.querySelector(".modal").classList.add("mobile-reminder");
+  dialog.querySelector("h2").insertAdjacentHTML("afterbegin", '<i class="fa-regular fa-bell" aria-hidden="true"></i>');
   dialog.querySelector("[data-allow]").onclick=()=>{
     dialog.remove();
     enqueue(enable);
@@ -107,7 +111,7 @@ async function resume() {
   if (!uid || uid!==state.user?.id) return;
   await refresh();
   if (active) { prefs.stop=true; save(); }
-  else if (prefs.lastAt && Date.now()-prefs.lastAt>=30*86400000) offer("last");
+  else if (prefs.lastAt && Date.now()-prefs.lastAt>=30*86400000) await offer("last");
 }
 App.addListener("appStateChange",({isActive})=>{ if(isActive) enqueue(resume); });
 async function start(id) {
@@ -120,7 +124,7 @@ async function start(id) {
     save();
   }
   await resume();
-  if (info.existing && !prefs.lastAt) offer("existing");
+  if (info.existing && !prefs.lastAt) await offer("existing");
   route();
 }
 function settings() {
@@ -152,7 +156,7 @@ function settings() {
 }
 window.mobilePush={
   login:id=>{if(uid!==id) enqueue(async()=>{ if(uid!==id && state.user?.id===id) await start(id); });},
-  created:key=>enqueue(()=>{if(uid && uid===state.user?.id) offer(key);}),
+  created:key=>enqueue(()=>{if(uid && uid===state.user?.id) return offer(key);}),
   settings:()=>enqueue(async()=>{await resume(); if(uid) settings();}),
   signedOut:()=>enqueue(async()=>{
     uid=null;
