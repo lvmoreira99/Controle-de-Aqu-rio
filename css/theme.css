@@ -127,14 +127,14 @@
   /* Medidas e filtros */
   .dimension-grid { container-type:inline-size;align-items:end }
   .dimension-grid .field { position:relative;min-width:0;grid-template-columns:minmax(0,1fr) }
-  .dimension-grid .field input { height:46px;min-width:0;padding:0 30px 0 7px;appearance:textfield }
+  .dimension-grid .field input { height:46px;min-width:0;padding:0 7px;appearance:textfield }
   .dimension-grid input::-webkit-inner-spin-button { appearance:none }
-  .dimension-grid .field::after { content:"cm";position:absolute;right:7px;bottom:0;line-height:46px;color:var(--muted);font-size:.78rem;pointer-events:none }
+  .dimension-grid .field input::placeholder { text-align:right;font-size:.78rem }
   .dimension-grid abbr { display:none;text-decoration:none }
   @media(max-width:360px) {
     .modal:has(.dimension-grid) { padding-inline:12px;min-width:0 }
-    .dimension-grid .field input { padding-inline:4px 24px }
-    .dimension-grid .field::after { right:5px;font-size:.72rem }
+    .dimension-grid .field input { padding-inline:5px }
+    .dimension-grid .field input::placeholder { font-size:.72rem }
   }
   @container (max-width:23rem) {
     .dimension-grid label span { display:none }
