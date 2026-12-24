@@ -32,7 +32,7 @@ await build({
       });
       api.onLoad({ filter: /(?:auth|configuracoes)\.js$/ }, async ({ path }) => {
         const { readFile } = await import("node:fs/promises");
-        const contents = (await readFile(path, "utf8")).replace(/href="\/(?=politica-de-privacidade|termos-de-servico)/g, 'href="https://aquario.pettricor.com.br/');
+        const contents = (await readFile(path, "utf8")).replace(/href="\/(?=politica-de-privacidade|termos-de-servico|fale-conosco)/g, 'href="https://aquario.pettricor.com.br/');
         return { contents };
       });
     }

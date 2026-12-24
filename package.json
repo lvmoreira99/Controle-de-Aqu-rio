@@ -1,6 +1,6 @@
 {
   "name": "controle-aquario",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "private": true,
   "scripts": {
     "build:mobile": "node scripts/mobile.mjs",

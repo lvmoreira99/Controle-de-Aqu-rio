@@ -3,7 +3,7 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v94";
+const APP_VERSION = "1.0.4 (v95)";
 
 const contactTypes = new Map([
   ["problema", "Relatar um problema"],

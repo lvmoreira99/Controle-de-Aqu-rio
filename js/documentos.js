@@ -2,7 +2,7 @@
 const slug = location.pathname.split("/")[1].replace(/\.html$/, "");
 const url = "/js/documentos/" + slug + ".html";
 try {
-  const response = await fetch(url);
+  const response = await fetch(url, { cache: "no-cache" });
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   if (!response.ok || !page.querySelector("main h1")) throw new Error("Documento indisponível");
   document.title = page.title;

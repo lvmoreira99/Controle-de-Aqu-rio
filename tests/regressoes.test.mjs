@@ -618,7 +618,13 @@ test("Minha Conta cadastra ou troca senha, validando confirmação e senha atual
     const cacheVersion = swSource.match(/const CACHE = "controle-aquario-(v\d+)";/);
     assert.ok(cacheVersion);
     assert.match(root.innerHTML, /Exclusão da conta[\s\S]*id="delete-account"/);
-    assert.ok(root.innerHTML.includes(`<footer>Versão do app · ${cacheVersion[1]}</footer>`));
+    const readVersionFile = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+    const {version} = JSON.parse(await readVersionFile("package.json"));
+    const lock = JSON.parse(await readVersionFile("package-lock.json"));
+    assert.equal(lock.version, version);
+    assert.equal(lock.packages[""].version, version);
+    assert.ok((await readVersionFile("android/app/build.gradle")).includes('versionName "' + version + '"'));
+    assert.ok(root.innerHTML.includes(`<footer>Versão do app · ${version} (${cacheVersion[1]})</footer>`));
     assert.doesNotMatch(root.innerHTML, /<span>Conta<\/span>|value="ativo"/);
     const button = root.querySelector("#password-action");
     assert.equal(button.textContent, initialPassword ? "Trocar senha" : "Cadastrar senha");
