@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SplashScreen splash = SplashScreen.installSplashScreen(this);
+        registerPlugin(MobileGate.class);
         super.onCreate(savedInstanceState);
         View content = findViewById(android.R.id.content);
         content.setBackgroundColor(0xff07131f);
