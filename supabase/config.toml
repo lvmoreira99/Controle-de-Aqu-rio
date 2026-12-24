@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.exclusao-conta]
 verify_jwt = false
+
+[functions.mobile-push]
+verify_jwt = false
