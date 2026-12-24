@@ -42,7 +42,7 @@
     </aside>
     <main>
       <h1>Política de Privacidade</h1>
-      <time datetime="2026-12-21">Atualização em 21 de dezembro de 2026</time>
+      <time datetime="2026-12-24">Atualização em 24 de dezembro de 2026</time>
       <p class="lead">Veja quais dados ficam na sua conta, como o aplicativo usa suas imagens e como consultar, corrigir ou excluir seus registros.</p>
       <section id="secao-1">
         <h2>1. Identificação e contato</h2>
@@ -61,19 +61,21 @@
         <p>2.5. Itens, compras e estoque: grupos e nomes de itens, subcategorias, marca, modelo, unidade de medida, quantidade, custo unitário e total, custo de aquisição, data da compra e inclusão, validade quando aplicável, vendedor ou fornecedor, fotografia, observações, potência em watts, horas de uso por dia e associação de unidades a aquários para estimativas de consumo energético.</p>
         <p>2.6. Financeiro e preferências: despesas e custos de manutenção, medicamentos, mídias e refis, ajustes de energia e outros lançamentos. Descrição, valor, data, aquário relacionado, fornecedor e observações. Tarifa de energia por kWh e moeda utilizada nas configurações.</p>
         <p>2.7. Rotinas e histórico: tipo e título da rotina, aquário relacionado, percentual e volume de água substituída quando aplicável, data de referência, frequência, status, datas previstas e de conclusão, data final e observações. O aplicativo também mantém registros de execução das rotinas.</p>
-        <p>2.8. Notificações internas: tipo, título, mensagem, aquário relacionado, metadados técnicos do aviso, data de criação e data de leitura. Os avisos são relacionados a eventos como ciclagem, parâmetros fora das faixas configuradas, validade de itens, estoque baixo e rotinas.</p>
+        <p>2.8. Notificações internas: tipo, título, mensagem, aquário relacionado, metadados técnicos do aviso, data de criação e data de leitura. Os avisos podem tratar de ciclagem, parâmetros fora das faixas configuradas, validade de itens, trocas parciais de água, tarefas e períodos sem registro de medições.</p>
         <p>2.9. Fotografias e arquivos de imagem: imagens que o usuário escolhe capturar com a câmera ou selecionar no dispositivo para associar a aquários, galeria, fauna e itens. O aplicativo aceita imagens JPG, PNG e WEBP de até 5 MB por arquivo. Também são armazenados identificadores/caminhos e, quando informados, título, descrição e data da fotografia.</p>
         <p>2.10. Dados técnicos e de uso: para que a aplicação e seus serviços funcionem, requisições à infraestrutura, ao provedor de autenticação e às redes de distribuição de bibliotecas podem transmitir informações técnicas usuais, como endereço IP, data e hora da requisição, informações do navegador, sistema e dispositivo, além de identificadores de sessão. O aplicativo web não utiliza ferramenta própria de análise de uso, perfil comportamental ou rastreamento publicitário. A retenção de registros técnicos mantidos pelos provedores segue as configurações e políticas desses fornecedores.</p>
         <p>2.11. Contato pelo aplicativo: ao usar o formulário Fale conosco, registramos o motivo, a mensagem, a data e a hora do envio e o identificador da conta para analisar a solicitação e prestar suporte. As mensagens são removidas quando a conta é excluída.</p>
+        <p>2.12. Notificações no Android. Para encaminhar avisos aos aparelhos habilitados, associamos à conta um identificador de cada instalação (token de registro), a data do vínculo e as categorias que você desativou. Para cada envio pendente, registramos o aviso, o destino, o horário previsto, a validade da mensagem e as tentativas de entrega.</p>
       </section>
       <section id="secao-3">
         <h2>3. Câmera, arquivos e permissões</h2>
         <p>O acesso à câmera não é contínuo nem ocorre automaticamente. Ele é solicitado quando o usuário escolhe a opção de fotografar dentro do aplicativo. A câmera é utilizada para capturar uma imagem, sem solicitação de áudio ou gravação de som. O usuário também pode optar por selecionar uma imagem já existente no dispositivo.</p>
         <p>Você pode negar ou revogar a permissão da câmera no navegador e selecionar um arquivo. A captura usa vídeo sem áudio. Ao enviar uma imagem, o aplicativo inclui no caminho do arquivo o identificador da conta e uma versão do nome original. A imagem pode conter metadados de origem.</p>
+        <p>No Android, você pode recusar ou revogar a permissão para exibir notificações e continuar usando o aplicativo. As opções de recebimento estão descritas na seção 10.</p>
       </section>
       <section id="secao-4">
         <h2>4. Finalidades do tratamento</h2>
-        <p>Usamos seus dados para administrar a conta, autenticar o acesso e organizar os registros que você escolhe cadastrar. As informações alimentam os cálculos de litragem e energia, os históricos, os alertas internos e os relatórios. Também permitem guardar suas fotos e exportar os dados solicitados.</p>
+        <p>Usamos seus dados para administrar a conta, autenticar o acesso e organizar os registros que você escolhe cadastrar. As informações alimentam os cálculos de litragem e energia, os históricos, os alertas internos, os lembretes opcionais no Android e os relatórios. Também permitem guardar suas fotos e exportar os dados solicitados.</p>
         <p>O tratamento também atende à segurança e ao funcionamento do serviço, ao atendimento de solicitações, ao exercício de direitos e ao cumprimento de obrigações legais aplicáveis.</p>
       </section>
       <section id="secao-5">
@@ -85,13 +87,15 @@
         <h2>6. Onde os dados são armazenados e fornecedores</h2>
         <p>Os dados de conta, registros e imagens são processados por infraestrutura do Supabase, utilizada pelo projeto para autenticação, banco de dados e armazenamento de arquivos. O aplicativo utiliza um bucket privado denominado aquamanager-media. As imagens são organizadas em caminhos associados ao identificador da conta e exibidas por URLs assinadas com validade configurada de uma hora.</p>
         <p>Quando o usuário escolhe entrar com Google, o fluxo de autenticação utiliza o Google como provedor de identidade. O Google processa os dados necessários à autenticação e retorna ao serviço de autenticação as informações disponibilizadas pelo fluxo autorizado.</p>
+        <p>O aplicativo Android usa o Firebase Cloud Messaging (FCM), do Google, para entregar notificações, inclusive quando está fechado. Ao iniciar, os componentes do Firebase podem processar identificadores da instalação e informações técnicas, como a versão do aplicativo, mesmo antes da autorização para exibir avisos. Esse processamento independe do login com Google.</p>
+        <p>Para entregar um aviso, o servidor envia ao FCM o token de destino, os identificadores da conta e do aviso, a categoria, o prazo de entrega e o conteúdo da mensagem. Conforme o evento, a mensagem pode incluir o nome do aquário, o título da tarefa, o nome ou a quantidade de produtos e datas. Consulte as <a href="https://firebase.google.com/support/privacy?hl=pt-br">informações de privacidade do Firebase</a>.</p>
         <p>A interface também carrega bibliotecas e recursos técnicos de terceiros por meio de Google Fonts, Tailwind CSS, esm.sh, cdnjs e jsDelivr (incluindo bibliotecas de interface, ícones e gráficos). Ao solicitar esses recursos, o navegador se comunica com os respectivos fornecedores e pode transmitir dados técnicos de conexão, como endereço IP e cabeçalhos do navegador. Esses fornecedores não recebem, por esse simples carregamento, os registros privados do aquário armazenados no banco de dados.</p>
         <p>A hospedagem do site também pode processar dados técnicos das conexões. No formulário público de exclusão e nas exportações JSON e CSV, o Cloudflare Turnstile verifica a interação com o navegador para prevenir abusos. A Resend recebe o endereço do destinatário e o conteúdo dos e-mails de confirmação e conclusão da exclusão.</p>
       </section>
       <section id="secao-7">
         <h2>7. Compartilhamento e ausência de venda</h2>
         <p>O aplicativo web não oferece recursos para vender ou alugar dados, nem para compartilhá-los para publicidade comportamental. Não há integração com SDK de anúncios.</p>
-        <p>Os dados podem ser processados pelos fornecedores de infraestrutura e autenticação descritos nesta política, estritamente na medida necessária para disponibilizar o aplicativo, armazenar os registros, autenticar o usuário e entregar os recursos técnicos. O Google participa do fluxo quando o usuário escolhe autenticar-se com Google. Os dados também poderão ser fornecidos a autoridades ou terceiros quando houver obrigação legal, ordem válida ou necessidade de exercício regular de direitos, observados os limites da legislação.</p>
+        <p>Os dados podem ser processados pelos fornecedores de infraestrutura, autenticação e entrega de notificações descritos nesta política, estritamente na medida necessária para disponibilizar o aplicativo, armazenar os registros, autenticar o usuário e entregar os recursos técnicos. O Google participa do fluxo quando o usuário escolhe autenticar-se com Google. Também processa dados para a entrega de avisos no Android, conforme a seção 6. Os dados também poderão ser fornecidos a autoridades ou terceiros quando houver obrigação legal, ordem válida ou necessidade de exercício regular de direitos, observados os limites da legislação.</p>
         <p>O aplicativo não oferece uma função para publicar os registros privados de aquários ou compartilhar automaticamente esses registros com outros usuários.</p>
       </section>
       <section id="secao-8">
@@ -101,13 +105,17 @@
       <section id="secao-9">
         <h2>9. Armazenamento local, cache e exportações</h2>
         <p>O aplicativo utiliza armazenamento do navegador para manter a sessão de autenticação conforme a configuração do cliente Supabase e para guardar uma preferência local de apresentação da grade de aquários. Também utiliza armazenamento temporário de sessão em fluxos de recuperação de acesso.</p>
+        <p>No Android, o aplicativo guarda localmente o token de registro, a identificação da conta vinculada, as preferências de recebimento e quais solicitações de permissão já foram apresentadas. Esses dados ajudam a evitar pedidos repetidos e a impedir a exibição de avisos destinados a outra conta.</p>
         <p>O PWA utiliza um service worker para armazenar em cache arquivos da interface e permitir o carregamento da estrutura do aplicativo em determinadas situações sem conexão. Esse cache de funcionamento não equivale a uma cópia offline completa dos registros da conta: a consulta e a gravação de dados dependem dos serviços remotos e da conectividade disponível.</p>
         <p>As funções de exportação JSON e CSV e a geração da ficha técnica em PDF são iniciadas pelo usuário. Os arquivos gerados são entregues ao navegador para impressão ou salvamento pelo próprio usuário. O responsável pelo aplicativo não recebe automaticamente uma cópia dessas exportações por meio dessas funções.</p>
       </section>
       <section id="secao-10">
         <h2>10. Notificações</h2>
         <p>O sino exibe notificações internas dos últimos sete dias e consulta o servidor enquanto o aplicativo está aberto. A conta registra o estado de leitura dos avisos.</p>
-        <p>Esses avisos dispensam a permissão de notificações do dispositivo. O aplicativo não envia notificações push. As mensagens de autenticação e de exclusão de conta são enviadas separadamente por e-mail.</p>
+        <p>O sino funciona sem a permissão de notificações do aparelho. As mensagens de autenticação e de exclusão de conta são enviadas separadamente por e-mail.</p>
+        <p>No Android, acesse <strong>Minha Conta → Notificações</strong> para ativar ou desativar o recebimento neste aparelho. As categorias escolhidas valem para todos os aparelhos vinculados à conta. Os avisos no celular são opcionais e o aplicativo funciona mesmo se você os desativar. Se você mudar a permissão nas configurações do Android, o servidor poderá receber essa atualização na próxima sincronização.</p>
+        <p>Os avisos no celular podem tratar da conclusão da ciclagem, de trocas parciais de água, tarefas e vencimentos de produtos. Se houver aquários cadastrados, o aplicativo também poderá lembrar você de registrar parâmetros após mais de 45 dias sem novas medições na conta. Os alertas de parâmetros fora da faixa ficam apenas no sino.</p>
+        <p>Dependendo das configurações do Android, outras pessoas podem ver o conteúdo dos avisos na tela bloqueada. Você pode ocultar as prévias nas configurações de notificações do aparelho.</p>
       </section>
       <section id="secao-11">
         <h2>11. Segurança</h2>
@@ -121,7 +129,9 @@
         <p>Os registros de conta e os dados cadastrados são mantidos enquanto a conta estiver ativa ou até que o usuário solicite a exclusão, ressalvadas hipóteses legais de conservação. Os avisos internos possuem retenção funcional de sete dias. Cópias exportadas pelo usuário e dados eventualmente mantidos no dispositivo ficam sob controle do próprio usuário.</p>
         <p>Em Minha Conta → Zona de perigo, selecione Excluir minha conta e dados, confirme e digite EXCLUIR. Sem login, acesse <a href="/excluir-conta">Excluir conta</a>, informe o e-mail cadastrado e complete a verificação. Abra o link enviado ao e-mail e confirme a exclusão em até 24 horas após o pedido.</p>
         <p>A exclusão é definitiva. O serviço remove os arquivos da conta no Supabase Storage e exclui o usuário de autenticação e seus registros associados, incluindo perfil, aquários, histórico e configurações. Em caso de falha, o processamento pode ser retomado automaticamente.</p>
-        <p>A fila de envio usa o e-mail cifrado e identificadores de verificação. A rotina de limpeza remove confirmações expiradas e entradas da fila com 24 horas ou mais. Esse prazo vale apenas para a fila de envio. Após a exclusão da conta, registros técnicos e eventuais cópias de segurança podem permanecer nos sistemas dos fornecedores pelos prazos de retenção aplicáveis a cada serviço.</p>
+        <p>A fila de e-mails de exclusão de conta usa o e-mail cifrado e identificadores de verificação. A rotina de limpeza remove confirmações expiradas e entradas da fila com 24 horas ou mais. Esse prazo de limpeza se aplica apenas à fila de e-mails de exclusão de conta. Após a exclusão da conta, registros técnicos e eventuais cópias de segurança podem permanecer nos sistemas dos fornecedores pelos prazos de retenção aplicáveis a cada serviço.</p>
+        <p>Quando você desativa os avisos no aplicativo ou sai da conta, o aplicativo solicita a remoção do vínculo daquele aparelho e dos envios pendentes no servidor. A atualização depende de conexão. Após uma desinstalação, o vínculo pode permanecer até que o FCM informe que o token perdeu a validade. A exclusão da conta remove os vínculos, as preferências e os envios pendentes associados a ela no banco de dados.</p>
+        <p>O prazo de sete dias do sino não se aplica à entrega no celular. Se o aparelho estiver sem conexão, o FCM poderá manter a mensagem pendente até o fim da janela de entrega daquele dia, às 20h pelo horário de Brasília. Avisos já exibidos podem permanecer na central de notificações do Android.</p>
       </section>
       <section id="secao-13">
         <h2>13. Direitos do titular</h2>
