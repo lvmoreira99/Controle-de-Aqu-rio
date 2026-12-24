@@ -2,9 +2,6 @@ package br.com.pettricor.controleaquario;
 
 import android.app.*;
 import android.content.*;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -13,21 +10,6 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.*;
 
 public class MobileMessages extends MessagingService {
-    private Bitmap logo() {
-        int size = Math.round(64 * getResources().getDisplayMetrics().density);
-        Bitmap image = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(image);
-        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(0xff07131f);
-        canvas.drawCircle(size/2f, size/2f, size/2f, paint);
-        Drawable fish = getDrawable(R.drawable.ic_cuidados).mutate();
-        fish.setTint(0xff22d3ee);
-        int inset = size / 9;
-        fish.setBounds(inset, inset, size - inset, size - inset);
-        fish.draw(canvas);
-        return image;
-    }
-
     @Override
     public void onMessageReceived(RemoteMessage message) {
         Map<String,String> data = message.getData();
@@ -53,7 +35,6 @@ public class MobileMessages extends MessagingService {
         Notification notification = new NotificationCompat.Builder(this,"cuidados")
             .setSmallIcon(R.drawable.ic_cuidados)
             .setColor(0xff22d3ee)
-            .setLargeIcon(logo())
             .setContentTitle("Controle de Aquário".equals(data.get("title")) ? null : data.get("title"))
             .setContentText(data.get("body"))
             .setStyle(new NotificationCompat.BigTextStyle().bigText(data.get("body")))
