@@ -2670,3 +2670,43 @@ test("Exportação pagina, preserva chaves compostas e rejeita páginas inconsis
   await assert.rejects(collectPages(keys, 2, async () => [{item_id: "a", posicao: 1}]), /duplicado/);
   await assert.rejects(collectPages(keys, 1, async () => [{}, {}]), /Contagem/);
 });
+
+test("Android pede diretamente na primeira oportunidade e explica novas tentativas sem abrir ajustes sozinho", async () => {
+  const window = {};
+  const storage = new Map();
+  const dialogs = [];
+  let requested = 0, settings = 0, receive = "prompt";
+  const gate = {
+    status: async () => ({ready:true, allowed:false}),
+    bind: async () => {}, settings: async () => {settings++; }
+  };
+  const module = await loadModule("../js/modules/mobilePush.js", {
+    "@capacitor/core": {registerPlugin:()=>gate},
+    "@capacitor/app": {App:{addListener(){}}},
+    "@capacitor/push-notifications": {PushNotifications:{
+      addListener(){}, checkPermissions:async()=>({receive}),
+      requestPermissions:async()=>{requested++; receive="prompt-with-rationale";}
+    }},
+    "../supabaseClient.js":{supabase:{rpc:async()=>({data:{muted:[]}})}},
+    "../app.js":{state:{user:{id:"user"}}, toast:assert.fail, navigateToRoutine(){},
+      modal(title,body) {
+        dialogs.push(body);
+        return {querySelector:()=>({classList:{add(){}},insertAdjacentHTML(){}})};
+      }}
+  }, {window,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}},
+  "\nexport {start};");
+  await module.start("user");
+  assert.equal(requested,0);
+  await window.mobilePush.created("aquarios");
+  assert.equal(requested,1);
+  assert.equal(dialogs.length,0);
+  await window.mobilePush.created("fauna");
+  await window.mobilePush.created("fauna");
+  assert.equal(dialogs.length,1);
+  assert.doesNotMatch(dialogs[0],/Agora não/);
+  assert.match(dialogs[0],/Ativar notificações/);
+  receive="denied";
+  await window.mobilePush.created("itens");
+  assert.equal(settings,0);
+  assert.equal(dialogs.length,2);
+});
