@@ -2710,3 +2710,63 @@ test("Android pede diretamente na primeira oportunidade e explica novas tentativ
   assert.equal(settings,0);
   assert.equal(dialogs.length,2);
 });
+
+test("Android encaminha toques por conta, registra o aparelho e o desvincula ao sair ou revogar a permissão", async () => {
+  const window = {}, location = {}, events = {}, calls = [], bindings = [], dates = [];
+  const state = {user:{id:"A"}};
+  const storage = new Map([["mobile:A",JSON.stringify({enabled:true,stop:true})]]);
+  let allowed=true;
+  const gate = {
+    status:async()=>({ready:true,allowed}),
+    bind:async data=>bindings.push(data.uid)
+  };
+  const api=await loadModule("../js/modules/mobilePush.js",{
+    "@capacitor/core":{registerPlugin:()=>gate},
+    "@capacitor/app":{App:{addListener:(name,cb)=>events[name]=cb}},
+    "@capacitor/push-notifications":{PushNotifications:{
+      addListener:(name,cb)=>events[name]=cb,
+      register:async()=>{}
+    }},
+    "../supabaseClient.js":{supabase:{rpc:async(name,args)=>{
+      assert.equal(name,"mobile_config");
+      if(args.p_token) calls.push([args.p_token,args.p_enable]);
+      return {data:{muted:[]}};
+    }}},
+    "../app.js":{state,toast:assert.fail,modal:assert.fail,navigateToRoutine:d=>dates.push(d)}
+  },{window,location,localStorage:{
+    getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)
+  }},"\nexport {start,resume};");
+  const tap=(category,uid="A")=>events.pushNotificationActionPerformed({
+    notification:{data:{uid,category,date:"2026-12-24"}}
+  });
+  tap("tpa");
+  assert.deepEqual(dates,[]);
+  await api.start("A");
+  tap("rotina_prevista");
+  assert.deepEqual(dates,["2026-12-24","2026-12-24"]);
+  for(const [category,hash] of [["item_validade_hoje","itens"],["item_validade_proxima","itens"],
+    ["sem_medicao","parametros"],["ciclagem_concluida","aquarios"]]){
+    location.hash="";
+    tap(category);
+    assert.equal(location.hash,hash);
+  }
+  tap("sem_medicao","B");
+  assert.equal(location.hash,"aquarios");
+  await events.registration({value:"token1"});
+  allowed=false;
+  await api.resume();
+  assert.equal(bindings.at(-1),"");
+  allowed=true;
+  await api.resume();
+  await events.registration({value:"token2"});
+  await window.mobilePush.logout();
+  assert.deepEqual(calls,[["token1",true],["token1",false],["token2",true],["token2",false]]);
+  assert.equal(storage.has("mobile-token"),false);
+  assert.equal(bindings.at(-1),"");
+  tap("sem_medicao");
+  state.user.id="B";
+  await api.start("B");
+  assert.equal(location.hash,"aquarios");
+  await events.registration({value:"token3"});
+  assert.equal(calls.length,4);
+});
