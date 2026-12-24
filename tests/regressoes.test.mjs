@@ -2581,3 +2581,43 @@ test("tema acompanha o sistema e respeita a escolha manual ao reabrir", async ()
   change({ target: { id: "theme-mode", value: "system" } });
   assert.equal(dataset.theme, "dark");
 });
+
+test("contato bloqueia opções inválidas, preserva texto em falha e impede envio duplo", async () => {
+  const tipo = { value: "invalido", focus() {} };
+  const mensagem = { value: "teste", setCustomValidity() {} };
+  const button = {}, status = {}, counter = {};
+  const form = { elements: { tipo, mensagem }, querySelector: key =>
+    key === "#contact-count" ? counter : key.includes("submit") ? button : status };
+  const sent = [];
+  let removed = false;
+  const supabase = { from(table) {
+    assert.equal(table, "contato_usuario");
+    return { async insert(data) { sent.push(data); return { error: sent.length === 1 }; } };
+  } };
+  const { openContact } = await loadModule("../js/modules/configuracoes.js", {
+    "../supabaseClient.js": { supabase, createPasswordVerificationClient() {} },
+    "../app.js": { state: { user: { id: "usuario" } }, modal() {
+      return { querySelector: () => form, remove() { removed = true; } };
+    }, run() {}, toast() {} },
+    "./shared.js": { aquariumOptions() {}, brl() {}, dateBR() {}, esc() {}, fetchWaterParameters() {}, localDate() {} }
+  }, {}, "\nexport { openContact };");
+  openContact();
+  const send = () => form.onsubmit({ preventDefault() {} });
+  await send();
+  tipo.value = "problema";
+  mensagem.value = "   ";
+  await send();
+  mensagem.value = "x".repeat(1001);
+  await send();
+  assert.equal(sent.length, 0);
+  mensagem.value = "x".repeat(1000);
+  mensagem.oninput();
+  assert.equal(counter.textContent, "1000 / 1000");
+  await Promise.all([send(), send()]);
+  assert.equal(sent.length, 1);
+  assert.equal(status.hidden, false);
+  assert.equal(mensagem.value.length, 1000);
+  await send();
+  assert.deepEqual(Object.keys(sent[1]), ["tipo", "mensagem"]);
+  assert.equal(removed, true);
+});

@@ -3,7 +3,76 @@ import { createPasswordVerificationClient, supabase } from "../supabaseClient.js
 import { modal, run, state, toast } from "../app.js";
 import { aquariumOptions, brl, dateBR, esc, fetchWaterParameters, localDate } from "./shared.js";
 
-const APP_VERSION = "v88";
+const APP_VERSION = "v89";
+
+const contactTypes = new Map([
+  ["problema", "Relatar um problema"],
+  ["sugestao", "Enviar uma sugestão"],
+  ["duvida", "Tirar uma dúvida"],
+  ["solicitacao", "Fazer uma solicitação"],
+  ["reclamacao", "Registrar uma reclamação"]
+]);
+
+function openContact() {
+  const owner = state.user.id;
+  const dialog = modal("Fale conosco", `
+    <form id="contact-form" class="auth-form">
+      <label class="field"><span>Motivo do contato</span>
+        <select name="tipo" required>
+          <option value="" disabled selected>Escolha uma opção</option>
+          ${Array.from(contactTypes, ([key, label]) => `<option value="${key}">${label}</option>`).join("")}
+        </select>
+      </label>
+      <label class="field"><span>Mensagem</span>
+        <textarea name="mensagem" rows="5" required maxlength="1000" aria-describedby="contact-help contact-count"
+          placeholder="Conte o que aconteceu ou o que podemos melhorar."></textarea>
+      </label>
+      <div class="muted"><span id="contact-count">0 / 1000</span> caracteres</div>
+      <p id="contact-help" class="muted">A mensagem ficará vinculada à sua conta. Não inclua senhas ou dados sensíveis.</p>
+      <p role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="btn" data-close>Cancelar</button>
+        <button class="btn primary" type="submit">Enviar mensagem</button>
+      </div>
+    </form>`);
+  const form = dialog.querySelector("#contact-form");
+  const { tipo, mensagem } = form.elements;
+  const button = form.querySelector('[type="submit"]');
+  const status = form.querySelector('[role="alert"]');
+  tipo.focus();
+  mensagem.oninput = () => {
+    form.querySelector("#contact-count").textContent = mensagem.value.length + " / 1000";
+    mensagem.setCustomValidity(mensagem.value.trim() ? "" : "Escreva uma mensagem.");
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const values = { tipo: tipo.value, mensagem: mensagem.value.trim() };
+    status.hidden = false;
+    if (!contactTypes.has(values.tipo) || !values.mensagem || mensagem.value.length > 1000) {
+      status.textContent = "Escolha um motivo e escreva uma mensagem de até 1000 caracteres.";
+      return;
+    }
+    if (owner !== state.user?.id) {
+      status.textContent = "Sua sessão mudou. Abra o formulário novamente.";
+      return;
+    }
+    status.hidden = true;
+    button.disabled = tipo.disabled = mensagem.disabled = true;
+    button.textContent = "Enviando…";
+    try {
+      const { error } = await supabase.from("contato_usuario").insert(values);
+      if (error) throw error;
+      dialog.remove();
+      toast("Mensagem enviada. Obrigado pelo contato!");
+    } catch {
+      status.textContent = "Não foi possível confirmar o envio. Verifique a conexão e tente novamente.";
+      status.hidden = false;
+      button.disabled = tipo.disabled = mensagem.disabled = false;
+      button.textContent = "Enviar mensagem";
+    }
+  };
+}
 
 const tables = [
   "profiles",
@@ -77,6 +146,9 @@ export async function renderConfiguracoes() {
         <section class="card section-card"><h3>Backup e relatórios</h3><p class="muted">Os arquivos incluem apenas dados que sua conta tem permissão para consultar.</p>
           <div class="toolbar"><button class="btn" id="backup-json">Exportar backup JSON</button>
           <button class="btn" id="backup-csv">Exportar CSV</button><button class="btn" id="technical-sheet">Gerar ficha técnica / PDF</button></div></section>
+        <section class="card section-card"><h3>Ajuda e sugestões</h3>
+          <p class="muted">Relate um problema, tire uma dúvida ou sugira uma melhoria.</p>
+          <button class="btn" type="button" id="contact-action"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Fale conosco</button></section>
         <section class="card section-card"><h3>Privacidade e termos</h3>
           <div class="toolbar">
             <a class="btn" href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>
@@ -88,6 +160,7 @@ export async function renderConfiguracoes() {
       <footer>Versão do app · ${APP_VERSION}</footer>
     </div>`;
 
+  root.querySelector("#contact-action")?.addEventListener("click", openContact);
   const theme = root.querySelector("#theme-mode");
   if (theme) theme.value = document.documentElement?.dataset.preference || "system";
   const phoneInput = root.querySelector('[name="telefone"]');
